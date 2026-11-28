@@ -38,6 +38,7 @@ import {
 } from '../lib/whatsapp';
 import { SiteHeader } from '../components/site-header';
 import { TeamBadge } from '../components/team-badge';
+import { TeamDetailsModal } from '../components/team-details-modal';
 import { FloatingWhatsAppButton } from '../components/floating-whatsapp-button';
 import { FavoritesModal } from '../components/favorites-modal';
 import { NotificationModal } from '../components/notification-modal';
@@ -180,6 +181,7 @@ function BrasileiraoTabelaPage() {
   const [showAllStats, setShowAllStats] = useState(false);
   const [showFavoritesModal, setShowFavoritesModal] = useState(false);
   const [showNotificationModal, setShowNotificationModal] = useState(false);
+  const [selectedTeamForModal, setSelectedTeamForModal] = useState<string | null>(null);
 
   const { isDark, toggleTheme } = useTheme();
 
@@ -791,14 +793,16 @@ function BrasileiraoTabelaPage() {
                                     teamName={row.teamName}
                                     size="sm"
                                     fallbackLogoUrl={row.logoUrl}
+                                    onClick={() => setSelectedTeamForModal(row.teamName)}
                                   />
                                   <span
-                                    className={`font-bold truncate max-w-[100px] sm:max-w-[155px] ${
+                                    onClick={() => setSelectedTeamForModal(row.teamName)}
+                                    className={`font-bold truncate max-w-[100px] sm:max-w-[155px] cursor-pointer hover:underline hover:text-primary transition ${
                                       fav
                                         ? 'text-amber-600 dark:text-amber-300 font-extrabold'
                                         : 'text-foreground'
                                     }`}
-                                    title={row.teamName}
+                                    title={`Toque para ver informações de ${row.teamName}`}
                                   >
                                     {row.teamName}
                                   </span>
@@ -1356,6 +1360,18 @@ function BrasileiraoTabelaPage() {
         favorites={favorites}
         favoriteChampionships={favoriteChampionships}
         onOpenFavorites={() => setShowFavoritesModal(true)}
+      />
+
+      {/* MODAL DE INFORMAÇÕES DO CLUBE AO CLICAR NO ESCUDO */}
+      <TeamDetailsModal
+        isOpen={Boolean(selectedTeamForModal)}
+        teamName={selectedTeamForModal}
+        onClose={() => setSelectedTeamForModal(null)}
+        isFavorite={isFavorite}
+        onToggleFavorite={toggleFavorite}
+        initialStanding={
+          entries.find((e) => e.teamName === selectedTeamForModal) || null
+        }
       />
     </div>
   );

@@ -33,6 +33,8 @@ import { getGoogleCalendarUrl } from "../lib/calendar";
 import { WhatsAppIcon } from "../components/icons/whatsapp-icon";
 import { SiteHeader } from "../components/site-header";
 import { TeamBadge } from "../components/team-badge";
+import { TeamDetailsModal } from "../components/team-details-modal";
+import { WORLD_TEAMS_CATALOG, POPULAR_CLUBS_DATA } from "../lib/world-teams";
 import { FloatingWhatsAppButton } from "../components/floating-whatsapp-button";
 import { FavoritesModal } from "../components/favorites-modal";
 import { NotificationModal } from "../components/notification-modal";
@@ -247,6 +249,11 @@ function JogosDeHoje() {
   // Active match for details modal/page
   const [activeMatch, setActiveMatch] = useState<MatchItem | null>(null);
 
+  // Active team for club details modal (posição, próximos jogos, favoritar, curtir)
+  const [selectedTeamName, setSelectedTeamName] = useState<string | null>(null);
+
+  const allMatchesAcrossDays = useMemo(() => days.flatMap((d) => d.matches), [days]);
+
   const { isDark, toggleTheme } = useTheme();
   const {
     favorites,
@@ -412,6 +419,69 @@ function JogosDeHoje() {
       return true;
     });
   }, [currentDay, onlyLive, searchQuery, selectedChampionship, selectedChannelType]);
+
+  // Busca inteligente em tempo real por times e partidas em todos os dias
+  const searchSuggestions = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    if (!q || q.length < 1) return { teams: [], otherDayMatches: [] };
+
+    const matchedTeams = new Map<string, { name: string; league?: string }>();
+
+    // 1. Procurar em todos os jogos cadastrados
+    for (const m of allMatchesAcrossDays) {
+      if (m.team_home.toLowerCase().includes(q)) {
+        matchedTeams.set(m.team_home.toLowerCase(), {
+          name: m.team_home,
+          league: m.championship,
+        });
+      }
+      if (m.team_away.toLowerCase().includes(q)) {
+        matchedTeams.set(m.team_away.toLowerCase(), {
+          name: m.team_away,
+          league: m.championship,
+        });
+      }
+    }
+
+    // 2. Procurar no catálogo mundial de clubes
+    for (const group of WORLD_TEAMS_CATALOG) {
+      for (const t of group.teams) {
+        if (t.toLowerCase().includes(q)) {
+          matchedTeams.set(t.toLowerCase(), { name: t, league: group.region });
+        }
+      }
+    }
+
+    // 3. Procurar em POPULAR_CLUBS_DATA
+    for (const [key, info] of Object.entries(POPULAR_CLUBS_DATA)) {
+      if (
+        key.includes(q) ||
+        info.shortName.toLowerCase().includes(q) ||
+        info.name.toLowerCase().includes(q)
+      ) {
+        matchedTeams.set(key, {
+          name: info.shortName,
+          league: info.primaryLeague,
+        });
+      }
+    }
+
+    const teams = Array.from(matchedTeams.values()).slice(0, 6);
+
+    // Partidas em outros dias
+    const otherDayMatches = allMatchesAcrossDays
+      .filter((m) => {
+        if (m.date === currentDay?.date) return false;
+        return (
+          m.team_home.toLowerCase().includes(q) ||
+          m.team_away.toLowerCase().includes(q) ||
+          m.championship.toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 3);
+
+    return { teams, otherDayMatches };
+  }, [searchQuery, allMatchesAcrossDays, currentDay?.date]);
 
   const favoriteMatches = useMemo(() => {
     return filteredMatches.filter((m) => matchHasFavorite(m));
@@ -587,14 +657,14 @@ function JogosDeHoje() {
           </section>
 
           {/* SEARCH & CHANNEL FILTERS */}
-          <section className="lg:col-span-7 flex flex-col justify-between gap-2.5 rounded-2xl border border-border bg-card/95 p-3 sm:p-3.5 backdrop-blur-md shadow-md">
+          <section className="lg:col-span-7 flex flex-col justify-between gap-2.5 rounded-2xl border border-border bg-card/95 p-3 sm:p-3.5 backdrop-blur-md shadow-md relative z-30">
             <div className="relative">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar por time ou campeonato (ex: Flamengo, Palmeiras, Premier League...)"
+                placeholder="Buscar time ou campeonato (ex: Flamengo, Real Madrid, City, Série A, Série B...)"
                 className="w-full rounded-xl border border-border bg-background/70 pl-10 pr-9 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition"
               />
               {searchQuery && (
@@ -606,6 +676,87 @@ function JogosDeHoje() {
                   <X className="h-4 w-4" />
                 </button>
               )}
+
+              {/* DROPDOWN DE SUGESTÕES INTELIGENTES AO DIGITAR */}
+              {searchQuery.trim().length > 0 &&
+                (searchSuggestions.teams.length > 0 ||
+                  searchSuggestions.otherDayMatches.length > 0) && (
+                  <div className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl border border-border bg-card/95 p-3 shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95">
+                    {/* Times encontrados */}
+                    {searchSuggestions.teams.length > 0 && (
+                      <div className="mb-2.5">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1 mb-1.5">
+                          <Star className="h-3 w-3 text-amber-400" />
+                          Times encontrados (toque para ver informações, próximos jogos e classificação):
+                        </span>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {searchSuggestions.teams.map((t) => (
+                            <button
+                              key={t.name}
+                              type="button"
+                              onClick={() => {
+                                setSelectedTeamName(t.name);
+                              }}
+                              className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-background/60 p-2 text-left hover:border-primary/50 hover:bg-background transition cursor-pointer"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <TeamBadge teamName={t.name} size="sm" />
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-foreground truncate">
+                                    {t.name}
+                                  </p>
+                                  {t.league && (
+                                    <p className="text-[10px] text-muted-foreground truncate">
+                                      {t.league}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-bold text-primary shrink-0 flex items-center gap-0.5">
+                                Ver time
+                                <ChevronRight className="h-3 w-3" />
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Partidas em outras datas da programação */}
+                    {searchSuggestions.otherDayMatches.length > 0 && (
+                      <div className="pt-2 border-t border-border/60">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1 mb-1.5">
+                          <Clock className="h-3 w-3 text-sky-400" />
+                          Partidas encontradas em outras datas:
+                        </span>
+                        <div className="space-y-1">
+                          {searchSuggestions.otherDayMatches.map((m) => {
+                            const dateLabel = m.date
+                              ? m.date.split("-").slice(1).reverse().join("/")
+                              : "Data";
+                            return (
+                              <button
+                                key={`sug_m_${m.id}`}
+                                type="button"
+                                onClick={() => {
+                                  selectDateByStr(m.date);
+                                }}
+                                className="w-full flex items-center justify-between gap-2 rounded-lg bg-background/40 hover:bg-background border border-border/60 px-2.5 py-1.5 text-xs text-left transition cursor-pointer"
+                              >
+                                <span className="font-semibold text-foreground truncate">
+                                  {m.team_home} x {m.team_away}
+                                </span>
+                                <span className="text-[10px] font-bold text-sky-500 shrink-0">
+                                  {dateLabel} às {m.time_br}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
             </div>
 
             {/* Filter: Channel Type */}
@@ -737,6 +888,7 @@ function JogosDeHoje() {
                   isFavorite={isFavorite}
                   onToggleFavorite={toggleFavorite}
                   onOpenDetails={() => setActiveMatch(match)}
+                  onOpenTeamDetails={(team) => setSelectedTeamName(team)}
                   hasMatchAlert={isMatchAlertActive(match.id)}
                   onToggleMatchAlert={() => handleToggleMatchAlertWithAuth(match.id)}
                   onOpenLineup={() => setLineupMatch(match)}
@@ -781,6 +933,7 @@ function JogosDeHoje() {
                         isFavorite={isFavorite}
                         onToggleFavorite={toggleFavorite}
                         onOpenDetails={() => setActiveMatch(match)}
+                        onOpenTeamDetails={(team) => setSelectedTeamName(team)}
                         hasMatchAlert={isMatchAlertActive(match.id)}
                         onToggleMatchAlert={() => toggleMatchAlert(match.id)}
                         onOpenLineup={() => setLineupMatch(match)}
@@ -834,8 +987,22 @@ function JogosDeHoje() {
           hasMatchAlert={isMatchAlertActive(activeMatch.id)}
           onToggleMatchAlert={() => handleToggleMatchAlertWithAuth(activeMatch.id)}
           onOpenLineup={() => setLineupMatch(activeMatch)}
+          onOpenTeamDetails={(team) => setSelectedTeamName(team)}
         />
       )}
+
+      {/* TEAM DETAILS FULL MODAL (Próximos jogos, posição, favoritar, curtir) */}
+      <TeamDetailsModal
+        isOpen={Boolean(selectedTeamName)}
+        teamName={selectedTeamName}
+        onClose={() => setSelectedTeamName(null)}
+        allMatches={allMatchesAcrossDays}
+        isFavorite={isFavorite}
+        onToggleFavorite={toggleFavorite}
+        isMatchAlertActive={isMatchAlertActive}
+        onToggleMatchAlert={handleToggleMatchAlertWithAuth}
+        onOpenMatchDetails={(match) => setActiveMatch(match)}
+      />
 
       {/* FAVORITE TEAMS & CHAMPIONSHIPS MODAL */}
       <FavoritesModal
@@ -892,6 +1059,7 @@ function CompactMatchCard({
   isFavorite,
   onToggleFavorite,
   onOpenDetails,
+  onOpenTeamDetails,
   hasMatchAlert = false,
   onToggleMatchAlert,
   onOpenLineup,
@@ -902,6 +1070,7 @@ function CompactMatchCard({
   isFavorite: (team: string) => boolean;
   onToggleFavorite: (team: string) => void;
   onOpenDetails: () => void;
+  onOpenTeamDetails?: (teamName: string) => void;
   hasMatchAlert?: boolean;
   onToggleMatchAlert?: () => void;
   onOpenLineup?: () => void;
@@ -949,9 +1118,18 @@ function CompactMatchCard({
         {/* Team Home */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <TeamBadge teamName={match.team_home} size="md" />
+            <TeamBadge
+              teamName={match.team_home}
+              size="md"
+              onClick={() => onOpenTeamDetails && onOpenTeamDetails(match.team_home)}
+            />
             <span
-              className={`text-[15px] sm:text-base font-bold tracking-tight truncate ${
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenTeamDetails && onOpenTeamDetails(match.team_home);
+              }}
+              title={`Toque para ver informações de ${match.team_home}`}
+              className={`text-[15px] sm:text-base font-bold tracking-tight truncate cursor-pointer hover:underline hover:text-primary transition ${
                 homeFav
                   ? "text-amber-600 dark:text-amber-300 font-extrabold"
                   : status.isFinished
@@ -987,9 +1165,18 @@ function CompactMatchCard({
         {/* Team Away */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <TeamBadge teamName={match.team_away} size="md" />
+            <TeamBadge
+              teamName={match.team_away}
+              size="md"
+              onClick={() => onOpenTeamDetails && onOpenTeamDetails(match.team_away)}
+            />
             <span
-              className={`text-[15px] sm:text-base font-bold tracking-tight truncate ${
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenTeamDetails && onOpenTeamDetails(match.team_away);
+              }}
+              title={`Toque para ver informações de ${match.team_away || 'A definir'}`}
+              className={`text-[15px] sm:text-base font-bold tracking-tight truncate cursor-pointer hover:underline hover:text-primary transition ${
                 awayFav
                   ? "text-amber-600 dark:text-amber-300 font-extrabold"
                   : status.isFinished
@@ -1133,6 +1320,7 @@ function MatchDetailsModal({
   hasMatchAlert = false,
   onToggleMatchAlert,
   onOpenLineup,
+  onOpenTeamDetails,
 }: {
   match: MatchItem;
   displayDate?: string;
@@ -1145,6 +1333,7 @@ function MatchDetailsModal({
   hasMatchAlert?: boolean;
   onToggleMatchAlert?: () => void;
   onOpenLineup?: () => void;
+  onOpenTeamDetails?: (teamName: string) => void;
 }) {
   const homeFav = isFavorite(match.team_home);
   const awayFav = isFavorite(match.team_away);
@@ -1184,14 +1373,28 @@ function MatchDetailsModal({
             {/* Team Home */}
             <div className="flex-1 flex flex-col items-center">
               <div className="relative mb-2">
-                <TeamBadge teamName={match.team_home} size="lg" />
+                <TeamBadge
+                  teamName={match.team_home}
+                  size="lg"
+                  onClick={() => {
+                    onClose();
+                    onOpenTeamDetails && onOpenTeamDetails(match.team_home);
+                  }}
+                />
                 {homeFav && (
                   <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 shadow">
                     <Star className="h-3 w-3 fill-amber-950 text-amber-950" />
                   </span>
                 )}
               </div>
-              <h4 className="text-base sm:text-lg font-black text-foreground leading-tight">
+              <h4
+                onClick={() => {
+                  onClose();
+                  onOpenTeamDetails && onOpenTeamDetails(match.team_home);
+                }}
+                className="text-base sm:text-lg font-black text-foreground leading-tight cursor-pointer hover:underline hover:text-primary transition"
+                title={`Toque para ver informações de ${match.team_home}`}
+              >
                 {match.team_home}
               </h4>
               <button
@@ -1257,14 +1460,32 @@ function MatchDetailsModal({
             {/* Team Away */}
             <div className="flex-1 flex flex-col items-center">
               <div className="relative mb-2">
-                <TeamBadge teamName={match.team_away} size="lg" />
+                <TeamBadge
+                  teamName={match.team_away}
+                  size="lg"
+                  onClick={() => {
+                    if (match.team_away) {
+                      onClose();
+                      onOpenTeamDetails && onOpenTeamDetails(match.team_away);
+                    }
+                  }}
+                />
                 {awayFav && (
                   <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 shadow">
                     <Star className="h-3 w-3 fill-amber-950 text-amber-950" />
                   </span>
                 )}
               </div>
-              <h4 className="text-base sm:text-lg font-black text-foreground leading-tight">
+              <h4
+                onClick={() => {
+                  if (match.team_away) {
+                    onClose();
+                    onOpenTeamDetails && onOpenTeamDetails(match.team_away);
+                  }
+                }}
+                className="text-base sm:text-lg font-black text-foreground leading-tight cursor-pointer hover:underline hover:text-primary transition"
+                title={`Toque para ver informações de ${match.team_away || 'A definir'}`}
+              >
                 {match.team_away || "A definir"}
               </h4>
               {match.team_away && (
