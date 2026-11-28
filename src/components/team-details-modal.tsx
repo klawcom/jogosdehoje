@@ -264,7 +264,7 @@ export function TeamDetailsModal({
               <Heart
                 className={`h-4 w-4 ${isLiked ? 'fill-rose-500 text-rose-500 scale-105' : ''}`}
               />
-              <span className="font-extrabold">{likeCount}</span>
+              <span className="font-extrabold">{likeCount > 0 ? likeCount : 'Curtir'}</span>
             </button>
 
             {/* Compartilhar */}

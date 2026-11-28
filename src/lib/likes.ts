@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { trackInteraction } from './analytics';
 
 const LIKES_STORAGE_KEY = 'jogos_de_hoje_likes_v1';
 const LIKES_COUNT_KEY = 'jogos_de_hoje_likes_counts_v1';
@@ -45,39 +46,6 @@ export function getStoredTeamLikeCounts(): Record<string, number> {
   }
 }
 
-// Seed de curtidas iniciais realistas para times populares
-const SEED_TEAM_LIKES: Record<string, number> = {
-  flamengo: 14820,
-  palmeiras: 11450,
-  corinthians: 12930,
-  'são paulo': 9820,
-  'sao paulo': 9820,
-  santos: 7340,
-  vasco: 8120,
-  grêmio: 6950,
-  gremio: 6950,
-  internacional: 6540,
-  'atlético-mg': 6820,
-  cruzeiro: 7110,
-  fluminense: 6240,
-  botafogo: 7890,
-  bahia: 5120,
-  fortaleza: 4930,
-  'athletico-pr': 4150,
-  coritiba: 3420,
-  sport: 4680,
-  ceará: 4310,
-  goiás: 3120,
-  vitória: 3890,
-  'real madrid': 24900,
-  barcelona: 22100,
-  'manchester city': 15400,
-  liverpool: 14200,
-  arsenal: 11800,
-  'bayern de munique': 10500,
-  psg: 11200,
-};
-
 export function useLikes() {
   const [likedMatches, setLikedMatches] = useState<string[]>([]);
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
@@ -95,6 +63,9 @@ export function useLikes() {
     return likedMatches.includes(matchId);
   };
 
+  /**
+   * Contagem 100% REAL de curtidas da partida (sem números fictícios ou gerados)
+   */
   const getLikeCount = (matchId: string): number => {
     if (!matchId) return 0;
     const baseCount = likeCounts[matchId] ?? 0;
@@ -112,12 +83,15 @@ export function useLikes() {
       } catch (e) {
         console.warn('Storage error:', e);
       }
+      if (!already) {
+        trackInteraction('like', matchId);
+      }
       return next;
     });
   };
 
   // -------------------------------------------------------------
-  // Curtidas por Time
+  // Curtidas por Time - Dados 100% Reais
   // -------------------------------------------------------------
   const isTeamLiked = useCallback(
     (teamName: string): boolean => {
@@ -128,14 +102,16 @@ export function useLikes() {
     [likedTeams]
   );
 
+  /**
+   * Contagem 100% REAL de torcedores/curtidas do time (sem números fictícios ou seeds)
+   */
   const getTeamLikeCount = useCallback(
     (teamName: string): number => {
       if (!teamName) return 0;
       const key = teamName.trim().toLowerCase();
-      const seed = SEED_TEAM_LIKES[key] || 1500;
       const userAdded = teamLikeCounts[key] ?? 0;
       const currentlyLiked = isTeamLiked(teamName) ? 1 : 0;
-      return seed + userAdded + currentlyLiked;
+      return userAdded + currentlyLiked;
     },
     [teamLikeCounts, isTeamLiked]
   );
@@ -152,6 +128,9 @@ export function useLikes() {
       } catch (e) {
         console.warn('Storage error:', e);
       }
+      if (!already) {
+        trackInteraction('like', key);
+      }
       return next;
     });
   }, []);
@@ -165,4 +144,5 @@ export function useLikes() {
     toggleTeamLike,
   };
 }
+
 
