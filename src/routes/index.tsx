@@ -39,6 +39,7 @@ import { FloatingWhatsAppButton } from "../components/floating-whatsapp-button";
 import { FavoritesModal } from "../components/favorites-modal";
 import { NotificationModal } from "../components/notification-modal";
 import { LineupModal } from "../components/lineup-modal";
+import { fetchMatchLineup, MatchLineupResult } from "../lib/lineups";
 import { usePushNotifications } from "../lib/push-notifications";
 import { useFavorites } from "../lib/favorites";
 import { useLikes } from "../lib/likes";
@@ -47,6 +48,7 @@ import { useTheme } from "../lib/theme";
 import { enrichMatchesWithScores } from "../lib/live-scores";
 import { trackVisit } from "../lib/analytics";
 import { useAuth } from "../lib/auth";
+import { playRefereeWhistle } from "../lib/whistle-audio";
 import { AuthModal } from "../components/auth-modal";
 import { SiteFooter } from "../components/site-footer";
 
@@ -273,7 +275,13 @@ function JogosDeHoje() {
   const { requireAuth, isAuthModalOpen, closeAuthModal, handleAuthSuccess } = useAuth();
 
   const handleToggleMatchAlertWithAuth = (matchId: string) => {
-    requireAuth(() => toggleMatchAlert(matchId));
+    requireAuth(() => {
+      const willActivate = !isMatchAlertActive(matchId);
+      toggleMatchAlert(matchId);
+      if (willActivate) {
+        playRefereeWhistle();
+      }
+    });
   };
 
   const handleToggleChampionshipAlertWithAuth = (championship: string) => {
@@ -1340,6 +1348,20 @@ function MatchDetailsModal({
   const status = getMatchStatus(match);
   const calendarUrl = getGoogleCalendarUrl(match, displayDate);
 
+  const [matchLineup, setMatchLineup] = useState<MatchLineupResult | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchMatchLineup(match)
+      .then((res) => {
+        if (isMounted) setMatchLineup(res);
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, [match]);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-4 backdrop-blur-md animate-in fade-in">
       <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-2xl animate-in zoom-in-95 overflow-hidden">
@@ -1504,6 +1526,62 @@ function MatchDetailsModal({
               )}
             </div>
           </div>
+
+          {/* Autores dos Gols da Partida em Tempo Real */}
+          {matchLineup?.goals && matchLineup.goals.length > 0 && (
+            <div className="mt-4 pt-3 border-t border-border/60 text-left">
+              <span className="text-[11px] font-black text-foreground uppercase tracking-wider flex items-center gap-1.5 mb-2">
+                <span>⚽</span>
+                <span>Gols Marcados ({matchLineup.goals.length})</span>
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {matchLineup.goals.map((g, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between gap-2 p-1.5 px-2.5 rounded-xl bg-card border border-border/80 text-xs shadow-xs"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 shrink-0">
+                        {g.minute}
+                      </span>
+                      <span className="font-extrabold text-foreground truncate">
+                        {g.player}
+                      </span>
+                      {g.isPenalty && (
+                        <span className="text-[9px] px-1 bg-amber-500/20 text-amber-600 rounded">
+                          Pênalti
+                        </span>
+                      )}
+                      {g.isOwnGoal && (
+                        <span className="text-[9px] px-1 bg-rose-500/20 text-rose-600 rounded">
+                          Contra
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[10px] text-muted-foreground truncate shrink-0 max-w-[90px]">
+                      {g.teamName}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Técnicos das Equipes */}
+          {(matchLineup?.homeLineup?.coach || matchLineup?.awayLineup?.coach) && (
+            <div className="mt-3 pt-2.5 border-t border-border/50 text-[11px] text-muted-foreground flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+              {matchLineup?.homeLineup?.coach && (
+                <span>
+                  Técnico {match.team_home}: <strong className="text-foreground">{matchLineup.homeLineup.coach}</strong>
+                </span>
+              )}
+              {matchLineup?.awayLineup?.coach && (
+                <span>
+                  Técnico {match.team_away}: <strong className="text-foreground">{matchLineup.awayLineup.coach}</strong>
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* WHERE TO WATCH */}

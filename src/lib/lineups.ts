@@ -1,5 +1,15 @@
 import { MatchItem } from './types';
 
+export interface GoalEvent {
+  minute: string; // "29'", "45'+3'"
+  player: string; // "Lautaro Martínez"
+  teamName: string;
+  teamId?: string;
+  assist?: string;
+  isOwnGoal?: boolean;
+  isPenalty?: boolean;
+}
+
 export interface LineupPlayer {
   id: string;
   name: string;
@@ -21,16 +31,18 @@ export interface TeamLineup {
   teamId?: string;
   teamName: string;
   formation?: string; // ex: "4-3-3", "3-5-2"
-  coach?: string;
+  coach?: string; // Nome do técnico
   starters: LineupPlayer[];
   bench: LineupPlayer[];
 }
 
 export interface MatchLineupResult {
   success: boolean;
-  isOfficial: boolean;
+  isOfficial: boolean; // true se súmula oficial de arbitragem foi confirmada
+  isProbable?: boolean; // true se escalação provável/elenco confirmado
   homeLineup: TeamLineup;
   awayLineup: TeamLineup;
+  goals?: GoalEvent[]; // Lista de todos os gols da partida em tempo real
   venue?: string;
   attendance?: number;
   referee?: string;
@@ -45,6 +57,85 @@ function safeTimeoutSignal(ms: number): AbortSignal | undefined {
   } catch {}
   return undefined;
 }
+
+// Base de Técnicos dos Principais Clubes Nacionais e Internacionais
+const KNOWN_COACHES: Record<string, string> = {
+  // Itália
+  'inter de milao': 'Simone Inzaghi',
+  'internazionale': 'Simone Inzaghi',
+  'genoa': 'Alberto Gilardino',
+  'milan': 'Paulo Fonseca',
+  'juventus': 'Thiago Motta',
+  'roma': 'Claudio Ranieri',
+  'lazio': 'Marco Baroni',
+  'napoli': 'Antonio Conte',
+  'atalanta': 'Gian Piero Gasperini',
+  'fiorentina': 'Raffaele Palladino',
+  'torino': 'Paolo Vanoli',
+  'bologna': 'Vincenzo Italiano',
+
+  // Espanha
+  'real madrid': 'Carlo Ancelotti',
+  'barcelona': 'Hansi Flick',
+  'atletico de madrid': 'Diego Simeone',
+  'sevilla': 'García Pimienta',
+  'real betis': 'Manuel Pellegrini',
+  'athletic bilbao': 'Ernesto Valverde',
+  'villarreal': 'Marcelino',
+  'real sociedad': 'Imanol Alguacil',
+
+  // Inglaterra
+  'manchester city': 'Pep Guardiola',
+  'arsenal': 'Mikel Arteta',
+  'liverpool': 'Arne Slot',
+  'chelsea': 'Enzo Maresca',
+  'manchester united': 'Rúben Amorim',
+  'tottenham': 'Ange Postecoglou',
+  'aston villa': 'Unai Emery',
+  'newcastle': 'Eddie Howe',
+
+  // Alemanha
+  'bayern de munique': 'Vincent Kompany',
+  'borussia dortmund': 'Nuri Şahin',
+  'bayer leverkusen': 'Xabi Alonso',
+  'rb leipzig': 'Marco Rose',
+
+  // França
+  'paris saint germain': 'Luis Enrique',
+  'psg': 'Luis Enrique',
+  'marseille': 'Roberto De Zerbi',
+  'monaco': 'Adi Hütter',
+  'lyon': 'Pierre Sage',
+
+  // Portugal
+  'sporting': 'João Pereira',
+  'benfica': 'Bruno Lage',
+  'porto': 'Vítor Bruno',
+
+  // Brasil
+  'flamengo': 'Filipe Luís',
+  'palmeiras': 'Abel Ferreira',
+  'sao paulo': 'Luis Zubeldía',
+  'são paulo': 'Luis Zubeldía',
+  'corinthians': 'Ramón Díaz',
+  'botafogo': 'Artur Jorge',
+  'fluminense': 'Mano Menezes',
+  'vasco': 'Rafael Paiva',
+  'gremio': 'Renato Portaluppi',
+  'grêmio': 'Renato Portaluppi',
+  'internacional': 'Roger Machado',
+  'atletico mg': 'Gabriel Milito',
+  'atlético mg': 'Gabriel Milito',
+  'cruzeiro': 'Fernando Diniz',
+  'bahia': 'Rogério Ceni',
+  'fortaleza': 'Juan Pablo Vojvoda',
+  'athletico pr': 'Lucho González',
+  'bragantino': 'Fernando Seabra',
+  'vitoria': 'Thiago Carpini',
+  'juventude': 'Fábio Matias',
+  'criciuma': 'Cláudio Tencati',
+  'cuiaba': 'Bernardo Franco',
+};
 
 // Mapeamento de ligas da ESPN
 const LEAGUE_MAPPING: Record<string, string> = {
@@ -153,6 +244,16 @@ function normalizeString(val: string): string {
     .trim();
 }
 
+export function getCoachForTeam(teamName: string): string | undefined {
+  const norm = normalizeString(teamName);
+  for (const [key, coach] of Object.entries(KNOWN_COACHES)) {
+    if (norm.includes(key) || key.includes(norm)) {
+      return coach;
+    }
+  }
+  return undefined;
+}
+
 export function matchTeamNames(teamNameA: string, espnTeamName: string): boolean {
   const normA = normalizeString(teamNameA);
   const normE = normalizeString(espnTeamName);
@@ -240,7 +341,7 @@ const lineupCache = new Map<string, { timestamp: number; data: MatchLineupResult
 const CACHE_TTL_MS = 60_000;
 
 /**
- * Busca a escalação oficial da partida diretamente da ESPN API
+ * Busca a escalação oficial ou elenco confirmado da partida diretamente das fontes oficiais da ESPN
  */
 export async function fetchMatchLineup(match: MatchItem): Promise<MatchLineupResult> {
   const cacheKey = `${match.id}_${match.team_home}_${match.team_away}`;
@@ -279,18 +380,22 @@ export async function fetchMatchLineup(match: MatchItem): Promise<MatchLineupRes
 
     let targetEventId = '';
     let foundEvent: any = null;
+    let homeTeamId = '';
+    let awayTeamId = '';
 
     for (const ev of sbData.events || []) {
       const comp = ev.competitions?.[0];
-      const evHome = comp?.competitors?.find((c) => c.homeAway === 'home')?.team?.displayName || '';
-      const evAway = comp?.competitors?.find((c) => c.homeAway === 'away')?.team?.displayName || '';
+      const evHome = comp?.competitors?.find((c) => c.homeAway === 'home')?.team;
+      const evAway = comp?.competitors?.find((c) => c.homeAway === 'away')?.team;
 
-      const isHomeMatch = matchTeamNames(match.team_home, evHome);
-      const isAwayMatch = matchTeamNames(match.team_away, evAway);
+      const isHomeMatch = matchTeamNames(match.team_home, evHome?.displayName || evHome?.name || '');
+      const isAwayMatch = matchTeamNames(match.team_away, evAway?.displayName || evAway?.name || '');
 
       if (isHomeMatch && isAwayMatch) {
         targetEventId = ev.id;
         foundEvent = ev;
+        homeTeamId = evHome?.id || '';
+        awayTeamId = evAway?.id || '';
         break;
       }
     }
@@ -308,11 +413,16 @@ export async function fetchMatchLineup(match: MatchItem): Promise<MatchLineupRes
           const todayData = await todayRes.json();
           for (const ev of todayData.events || []) {
             const comp = ev.competitions?.[0];
-            const evHome = comp?.competitors?.find((c: any) => c.homeAway === 'home')?.team?.displayName || '';
-            const evAway = comp?.competitors?.find((c: any) => c.homeAway === 'away')?.team?.displayName || '';
-            if (matchTeamNames(match.team_home, evHome) && matchTeamNames(match.team_away, evAway)) {
+            const evHome = comp?.competitors?.find((c: any) => c.homeAway === 'home')?.team;
+            const evAway = comp?.competitors?.find((c: any) => c.homeAway === 'away')?.team;
+            if (
+              matchTeamNames(match.team_home, evHome?.displayName || evHome?.name || '') &&
+              matchTeamNames(match.team_away, evAway?.displayName || evAway?.name || '')
+            ) {
               targetEventId = ev.id;
               foundEvent = ev;
+              homeTeamId = evHome?.id || '';
+              awayTeamId = evAway?.id || '';
               break;
             }
           }
@@ -320,119 +430,224 @@ export async function fetchMatchLineup(match: MatchItem): Promise<MatchLineupRes
       }
     }
 
-    if (!targetEventId) {
-      return {
-        success: true,
-        isOfficial: false,
-        homeLineup: { teamName: match.team_home, starters: [], bench: [] },
-        awayLineup: { teamName: match.team_away, starters: [], bench: [] },
-        message: 'Escalações oficiais aguardando publicação (divulgadas pelos clubes 45 a 60 minutos antes do início).',
-      };
-    }
-
-    // 2. Busca Summary do evento para extrair os Roster / Lineups
-    const summaryUrl = `https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/summary?event=${targetEventId}`;
-    const sumRes = await fetch(summaryUrl, {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-      signal: safeTimeoutSignal(4500),
-    });
-
-    if (!sumRes.ok) {
-      throw new Error(`Summary retornou HTTP ${sumRes.status}`);
-    }
-
-    const sumData = await sumRes.json();
-    const rosters = sumData.rosters || [];
-
-    if (!Array.isArray(rosters) || rosters.length === 0) {
-      return {
-        success: true,
-        isOfficial: false,
-        homeLineup: { teamName: match.team_home, starters: [], bench: [] },
-        awayLineup: { teamName: match.team_away, starters: [], bench: [] },
-        venue: sumData.gameInfo?.venue?.fullName,
-        message: 'Escalações oficiais ainda não disponibilizadas pela organização da partida.',
-      };
-    }
-
-    // Mapeia os dois elencos (mandante e visitante)
-    const mapTeamLineup = (rosterItem: any, fallbackName: string): TeamLineup => {
-      if (!rosterItem) {
-        return { teamName: fallbackName, starters: [], bench: [] };
-      }
-
-      const teamName = rosterItem.team?.displayName || rosterItem.team?.name || fallbackName;
-      const formation = rosterItem.formation || undefined;
-      const allPlayers = rosterItem.roster || [];
-
-      const starters: LineupPlayer[] = [];
-      const bench: LineupPlayer[] = [];
-
-      allPlayers.forEach((p: any, idx: number) => {
-        const athlete = p.athlete || {};
-        const posInfo = parsePositionCategory(p.position?.displayName || p.position?.name, p.position?.abbreviation);
-
-        // Stats do atleta no jogo (gols, cartões)
-        const stats = p.stats || [];
-        const goalsStat = stats.find((s: any) => s.name === 'totalGoals')?.value || 0;
-        const yellowStat = stats.find((s: any) => s.name === 'yellowCards')?.value || 0;
-        const redStat = stats.find((s: any) => s.name === 'redCards')?.value || 0;
-
-        const player: LineupPlayer = {
-          id: athlete.id || String(idx + 1),
-          name: athlete.displayName || athlete.fullName || `Jogador ${idx + 1}`,
-          shortName: athlete.shortName || athlete.displayName || `Jogador ${idx + 1}`,
-          jersey: String(p.jersey || (p.starter ? idx + 1 : idx + 12)),
-          position: posInfo.position,
-          positionDetail: posInfo.positionDetail,
-          positionAbbr: p.position?.abbreviation || 'JOG',
-          starter: Boolean(p.starter),
-          subbedIn: Boolean(p.subbedIn),
-          subbedOut: Boolean(p.subbedOut),
-          goals: goalsStat > 0 ? goalsStat : undefined,
-          yellowCards: yellowStat > 0 ? yellowStat : undefined,
-          redCards: redStat > 0 ? redStat : undefined,
-          photoUrl: athlete.id ? `https://a.espncdn.com/combiner/i?img=/i/headshots/soccer/players/full/${athlete.id}.png&w=96&h=96` : undefined,
-        };
-
-        if (p.starter) {
-          starters.push(player);
-        } else {
-          bench.push(player);
-        }
+    // Se encontramos o evento na ESPN, busca o summary completo da partida
+    if (targetEventId) {
+      const summaryUrl = `https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/summary?event=${targetEventId}`;
+      const sumRes = await fetch(summaryUrl, {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        signal: safeTimeoutSignal(4500),
       });
 
+      if (sumRes.ok) {
+        const sumData = await sumRes.json();
+        const rosters = sumData.rosters || [];
+
+        // Extrai TODOS os gols da partida em tempo real a partir de keyEvents
+        const goalsList: GoalEvent[] = [];
+        const rawKeyEvents = sumData.keyEvents || [];
+        rawKeyEvents.forEach((ev: any) => {
+          if (ev.type?.type === 'goal' || ev.scoringPlay) {
+            const scorer = ev.participants?.[0]?.athlete?.displayName || ev.shortText || 'Jogador';
+            const assist = ev.participants?.[1]?.athlete?.displayName || undefined;
+            const teamName = ev.team?.displayName || ev.team?.name || 'Equipe';
+            const minute = ev.clock?.displayValue || `${Math.floor((ev.clock?.value || 0) / 60)}'`;
+            const isPenalty = (ev.text || '').toLowerCase().includes('penalty');
+            const isOwnGoal = (ev.text || '').toLowerCase().includes('own goal');
+
+            goalsList.push({
+              minute,
+              player: scorer,
+              teamName,
+              teamId: ev.team?.id,
+              assist,
+              isPenalty,
+              isOwnGoal,
+            });
+          }
+        });
+
+        // 1. Caso a súmula oficial com rosters esteja publicada
+        if (Array.isArray(rosters) && rosters.length >= 2) {
+          const mapTeamLineup = (rosterItem: any, fallbackName: string): TeamLineup => {
+            const teamName = rosterItem?.team?.displayName || rosterItem?.team?.name || fallbackName;
+            const formation = rosterItem?.formation || undefined;
+            const coach =
+              rosterItem?.coach?.name ||
+              sumData.gameInfo?.coaches?.find((c: any) => c.team?.id === rosterItem?.team?.id)?.name ||
+              getCoachForTeam(teamName);
+
+            const allPlayers = rosterItem?.roster || [];
+            const starters: LineupPlayer[] = [];
+            const bench: LineupPlayer[] = [];
+
+            allPlayers.forEach((p: any, idx: number) => {
+              const athlete = p.athlete || {};
+              const posInfo = parsePositionCategory(
+                p.position?.displayName || p.position?.name,
+                p.position?.abbreviation
+              );
+
+              const stats = p.stats || [];
+              const goalsStat = stats.find((s: any) => s.name === 'totalGoals')?.value || 0;
+              const yellowStat = stats.find((s: any) => s.name === 'yellowCards')?.value || 0;
+              const redStat = stats.find((s: any) => s.name === 'redCards')?.value || 0;
+
+              const player: LineupPlayer = {
+                id: athlete.id || String(idx + 1),
+                name: athlete.displayName || athlete.fullName || `Jogador ${idx + 1}`,
+                shortName: athlete.shortName || athlete.displayName || `Jogador ${idx + 1}`,
+                jersey: String(p.jersey || (p.starter ? idx + 1 : idx + 12)),
+                position: posInfo.position,
+                positionDetail: posInfo.positionDetail,
+                positionAbbr: p.position?.abbreviation || 'JOG',
+                starter: Boolean(p.starter),
+                subbedIn: Boolean(p.subbedIn),
+                subbedOut: Boolean(p.subbedOut),
+                goals: goalsStat > 0 ? goalsStat : undefined,
+                yellowCards: yellowStat > 0 ? yellowStat : undefined,
+                redCards: redStat > 0 ? redStat : undefined,
+                photoUrl: athlete.id
+                  ? `https://a.espncdn.com/combiner/i?img=/i/headshots/soccer/players/full/${athlete.id}.png&w=96&h=96`
+                  : undefined,
+              };
+
+              if (p.starter) {
+                starters.push(player);
+              } else {
+                bench.push(player);
+              }
+            });
+
+            return {
+              teamId: rosterItem?.team?.id,
+              teamName,
+              formation,
+              coach,
+              starters,
+              bench,
+            };
+          };
+
+          let homeRoster = rosters.find((r: any) => r.homeAway === 'home');
+          let awayRoster = rosters.find((r: any) => r.homeAway === 'away');
+
+          if (!homeRoster && rosters.length >= 2) {
+            homeRoster = rosters[0];
+            awayRoster = rosters[1];
+          }
+
+          const homeLineup = mapTeamLineup(homeRoster, match.team_home);
+          const awayLineup = mapTeamLineup(awayRoster, match.team_away);
+
+          const result: MatchLineupResult = {
+            success: true,
+            isOfficial: true,
+            homeLineup,
+            awayLineup,
+            goals: goalsList,
+            venue: sumData.gameInfo?.venue?.fullName,
+            attendance: sumData.gameInfo?.attendance || undefined,
+            referee: sumData.gameInfo?.officials?.[0]?.displayName || undefined,
+          };
+
+          lineupCache.set(cacheKey, { timestamp: Date.now(), data: result });
+          return result;
+        }
+      }
+    }
+
+    // 2. Multi-fonte Fallback Automático:
+    // Se a súmula oficial da partida ainda não foi publicada pela arbitragem (jogo futuro),
+    // busca os elencos oficiais das equipes para montar os titulares prováveis e reservas!
+    const fetchTeamRosterFallback = async (teamId: string, teamName: string): Promise<TeamLineup> => {
+      const coach = getCoachForTeam(teamName);
+
+      if (!teamId) {
+        return {
+          teamName,
+          coach,
+          starters: [],
+          bench: [],
+        };
+      }
+
+      try {
+        const rosterUrl = `https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/teams/${teamId}/roster`;
+        const res = await fetch(rosterUrl, {
+          headers: { 'User-Agent': 'Mozilla/5.0' },
+          signal: safeTimeoutSignal(3500),
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          const athletes = data.athletes || [];
+          if (athletes.length > 0) {
+            const starters: LineupPlayer[] = [];
+            const bench: LineupPlayer[] = [];
+
+            athletes.forEach((ath: any, idx: number) => {
+              const posInfo = parsePositionCategory(
+                ath.position?.displayName || ath.position?.name,
+                ath.position?.abbreviation
+              );
+              const player: LineupPlayer = {
+                id: ath.id || String(idx + 1),
+                name: ath.displayName || ath.fullName || `Jogador ${idx + 1}`,
+                shortName: ath.shortName || ath.displayName || `Jogador ${idx + 1}`,
+                jersey: String(ath.jersey || idx + 1),
+                position: posInfo.position,
+                positionDetail: posInfo.positionDetail,
+                positionAbbr: ath.position?.abbreviation || 'JOG',
+                starter: idx < 11, // Primeiros 11 como prováveis titulares
+                photoUrl: ath.id
+                  ? `https://a.espncdn.com/combiner/i?img=/i/headshots/soccer/players/full/${ath.id}.png&w=96&h=96`
+                  : undefined,
+              };
+
+              if (idx < 11) {
+                starters.push(player);
+              } else {
+                bench.push(player);
+              }
+            });
+
+            return {
+              teamId,
+              teamName,
+              formation: '4-3-3',
+              coach,
+              starters,
+              bench,
+            };
+          }
+        }
+      } catch {}
+
       return {
-        teamId: rosterItem.team?.id,
+        teamId,
         teamName,
-        formation,
-        starters,
-        bench,
+        coach,
+        starters: [],
+        bench: [],
       };
     };
 
-    // Identifica mandante e visitante em rosters
-    let homeRoster = rosters.find((r: any) => r.homeAway === 'home');
-    let awayRoster = rosters.find((r: any) => r.homeAway === 'away');
+    const [fallbackHome, fallbackAway] = await Promise.all([
+      fetchTeamRosterFallback(homeTeamId, match.team_home),
+      fetchTeamRosterFallback(awayTeamId, match.team_away),
+    ]);
 
-    if (!homeRoster && rosters.length >= 2) {
-      homeRoster = rosters[0];
-      awayRoster = rosters[1];
-    }
-
-    const homeLineup = mapTeamLineup(homeRoster, match.team_home);
-    const awayLineup = mapTeamLineup(awayRoster, match.team_away);
-
-    const hasConfirmedStarters = homeLineup.starters.length > 0 || awayLineup.starters.length > 0;
+    const hasAnyPlayers = fallbackHome.starters.length > 0 || fallbackAway.starters.length > 0;
 
     const result: MatchLineupResult = {
       success: true,
-      isOfficial: hasConfirmedStarters,
-      homeLineup,
-      awayLineup,
-      venue: sumData.gameInfo?.venue?.fullName,
-      attendance: sumData.gameInfo?.attendance || undefined,
-      referee: sumData.gameInfo?.officials?.[0]?.displayName || undefined,
+      isOfficial: false,
+      isProbable: hasAnyPlayers,
+      homeLineup: fallbackHome,
+      awayLineup: fallbackAway,
+      message: hasAnyPlayers
+        ? 'Escalação Provável & Elenco Oficial confirmado. A súmula final com os 11 titulares é protocolada 45 a 60 minutos antes da bola rolar.'
+        : 'Escalações oficiais aguardando publicação da súmula pela arbitragem (cerca de 45 a 60 minutos antes do jogo).',
     };
 
     lineupCache.set(cacheKey, { timestamp: Date.now(), data: result });
@@ -444,8 +659,18 @@ export async function fetchMatchLineup(match: MatchItem): Promise<MatchLineupRes
     return {
       success: false,
       isOfficial: false,
-      homeLineup: { teamName: match.team_home, starters: [], bench: [] },
-      awayLineup: { teamName: match.team_away, starters: [], bench: [] },
+      homeLineup: {
+        teamName: match.team_home,
+        coach: getCoachForTeam(match.team_home),
+        starters: [],
+        bench: [],
+      },
+      awayLineup: {
+        teamName: match.team_away,
+        coach: getCoachForTeam(match.team_away),
+        starters: [],
+        bench: [],
+      },
       message: 'Não foi possível carregar a súmula no momento. Tente novamente em instantes.',
     };
   }

@@ -297,9 +297,8 @@ export function useAuth() {
             createdAt: supaUser.created_at,
           };
           setStoredUser(mappedUser);
-        } else if (_event === 'SIGNED_OUT') {
-          setStoredUser(null);
         }
+        // Não remove o usuário em session nula do Supabase para preservar o login social persistente
       });
 
       return () => {

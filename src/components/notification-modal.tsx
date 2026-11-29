@@ -80,6 +80,9 @@ export function NotificationModal({
     setFeedbackMessage(null);
     const result = await toggleSubscription(favorites, favoriteChampionships);
     setFeedbackMessage(result.message);
+    if (result.success && whistleOn) {
+      playRefereeWhistle(whistleVol);
+    }
   };
 
   const handleTestNotification = async () => {

@@ -12,6 +12,7 @@ import {
   MapPin,
   UserCheck,
   Flame,
+  Award,
 } from 'lucide-react';
 import { MatchItem } from '../lib/types';
 import { TeamBadge } from './team-badge';
@@ -40,7 +41,7 @@ export function LineupModal({
   const [isLoading, setIsLoading] = useState(false);
   const [lastFetchTime, setLastFetchTime] = useState<number>(0);
 
-  // Carrega escalação da ESPN ao abrir o modal
+  // Carrega escalação da ESPN / Fontes oficiais ao abrir o modal
   useEffect(() => {
     if (!isOpen || !match) {
       setLineupData(null);
@@ -134,8 +135,8 @@ export function LineupModal({
               onClick={handleManualRefresh}
               disabled={isLoading}
               className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition cursor-pointer disabled:opacity-50"
-              title="Atualizar escalação"
-              aria-label="Atualizar escalação"
+              title="Atualizar escalação e gols"
+              aria-label="Atualizar escalação e gols"
             >
               <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin text-primary' : ''}`} />
             </button>
@@ -155,8 +156,10 @@ export function LineupModal({
         <div className="px-5 pt-3 pb-2 shrink-0">
           <div
             className={`flex items-center justify-between gap-2 rounded-2xl p-3 border ${
-              hasConfirmedStarters
+              lineupData?.isOfficial
                 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+                : hasConfirmedStarters
+                ? 'bg-sky-500/10 border-sky-500/30 text-sky-800 dark:text-sky-300'
                 : 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300'
             }`}
           >
@@ -166,11 +169,19 @@ export function LineupModal({
                   <Loader2 className="h-4 w-4 text-emerald-500 animate-spin shrink-0" />
                   <span className="truncate">Consultando súmula oficial e escalações...</span>
                 </>
-              ) : hasConfirmedStarters ? (
+              ) : lineupData?.isOfficial ? (
                 <>
                   <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
                   <span className="truncate">
-                    Escalações Oficiais Confirmadas
+                    Escalação Oficial Confirmada
+                    {activeLineup?.formation ? ` • Formação: ${activeLineup.formation}` : ''}
+                  </span>
+                </>
+              ) : hasConfirmedStarters ? (
+                <>
+                  <Award className="h-4 w-4 text-sky-500 shrink-0" />
+                  <span className="truncate">
+                    Escalação Provável & Elenco Confirmado
                     {activeLineup?.formation ? ` • Formação: ${activeLineup.formation}` : ''}
                   </span>
                 </>
@@ -209,6 +220,48 @@ export function LineupModal({
 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto px-5 py-3 space-y-4">
+          {/* Seção de Gols da Partida (quando houver gols marcados) */}
+          {lineupData?.goals && lineupData.goals.length > 0 && (
+            <div className="rounded-2xl p-3.5 bg-gradient-to-r from-emerald-500/15 via-emerald-500/10 to-transparent border border-emerald-500/30 text-xs space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-black text-foreground flex items-center gap-1.5">
+                  <span className="text-base">⚽</span>
+                  <span>Gols da Partida ({lineupData.goals.length})</span>
+                </span>
+                <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase bg-emerald-500/15 px-2 py-0.5 rounded-full">
+                  Ao Vivo / Placar
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {lineupData.goals.map((g, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between gap-2 p-2 rounded-xl bg-card/90 border border-border/80 shadow-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded shrink-0">
+                        {g.minute}
+                      </span>
+                      <div className="min-w-0">
+                        <span className="font-extrabold text-foreground block truncate">
+                          {g.player}
+                        </span>
+                        {g.assist && (
+                          <span className="text-[10px] text-muted-foreground block truncate">
+                            Assist: {g.assist}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold text-muted-foreground shrink-0 max-w-[100px] truncate">
+                      {g.teamName}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Seletor de Time (Abas Mandante x Visitante) */}
           <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-muted/60 border border-border">
             <button
@@ -271,6 +324,19 @@ export function LineupModal({
               </p>
             </div>
 
+            {/* Técnico / Treinador em Destaque */}
+            {activeLineup?.coach && (
+              <div className="relative z-10 mt-3 flex items-center justify-between p-2.5 px-3.5 rounded-2xl bg-card/85 border border-border/80 text-xs shadow-xs">
+                <span className="text-muted-foreground flex items-center gap-1.5 font-bold">
+                  <Users className="h-4 w-4 text-primary" />
+                  <span>Técnico / Treinador:</span>
+                </span>
+                <span className="font-black text-foreground bg-primary/10 border border-primary/20 px-2.5 py-1 rounded-xl">
+                  {activeLineup.coach}
+                </span>
+              </div>
+            )}
+
             {/* Corpo: Carregando, Confirmado ou Aguardando */}
             <div className="relative z-10 pt-4">
               {isLoading ? (
@@ -280,19 +346,25 @@ export function LineupModal({
                     Carregando escalações oficiais...
                   </p>
                   <p className="text-xs text-muted-foreground max-w-xs">
-                    Consultando súmula da partida em tempo real.
+                    Consultando súmula e elencos da partida em tempo real.
                   </p>
                 </div>
               ) : hasConfirmedStarters && activeLineup ? (
                 <div className="space-y-4">
-                  {/* Informação de Cabeçalho da Súmula */}
+                  {/* Informação de Cabeçalho dos Titulares */}
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-extrabold text-foreground flex items-center gap-1.5">
                       <UserCheck className="h-4 w-4 text-emerald-500" />
-                      <span>Titulares Confirmados (11)</span>
+                      <span>Titulares em Campo ({activeLineup.starters.length})</span>
                     </span>
-                    <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-full uppercase">
-                      Súmula Oficial
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border ${
+                        lineupData?.isOfficial
+                          ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 border-emerald-500/30'
+                          : 'text-sky-600 dark:text-sky-400 bg-sky-500/15 border-sky-500/30'
+                      }`}
+                    >
+                      {lineupData?.isOfficial ? 'Súmula Oficial' : 'Escalação Provável'}
                     </span>
                   </div>
 
@@ -376,7 +448,7 @@ export function LineupModal({
                   )}
                 </div>
               ) : (
-                /* Estado quando a escalação oficial ainda não saiu */
+                /* Estado quando a escalação oficial ainda não saiu e nenhum dado foi encontrado */
                 <div className="space-y-3">
                   <div className="rounded-2xl bg-card/85 p-4 border border-border/80 text-left space-y-2.5">
                     <div className="flex items-center gap-2 text-xs font-bold text-foreground">
