@@ -9,6 +9,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
+        social: "border border-social-border bg-social text-social-foreground hover:bg-social/90",
+        apple: "border border-apple bg-apple text-apple-foreground hover:bg-apple/90 text-[18.9px] font-normal",
         default: "bg-primary text-primary-foreground shadow hover:bg-primary/90",
         destructive: "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
         outline:

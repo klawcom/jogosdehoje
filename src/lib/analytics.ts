@@ -154,7 +154,7 @@ export async function fetchAnalyticsDashboard(): Promise<AnalyticsSummary> {
     const pageMap = { home: 0, brasileirao: 0, other: 0 };
 
     if (visitsListRes.data && Array.isArray(visitsListRes.data)) {
-      visitsListRes.data.forEach((v: { visited_at: string; page?: string }) => {
+      visitsListRes.data.forEach((v) => {
         if (v.visited_at) {
           const dayKey = v.visited_at.slice(0, 10);
           dailyMap.set(dayKey, (dailyMap.get(dayKey) || 0) + 1);

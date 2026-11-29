@@ -25,3 +25,9 @@ A sincronização entre a pasta local (`C:\IA\jogosdehoje`), o GitHub (`origin/m
 ## Route architecture
 
 - Keep standings and player/team statistics together in `/brasileirao`, preserving `/estatisticas` as a redirect with `tab=estatisticas` so existing shared links remain usable.
+
+## Authentication architecture
+
+- Use the managed OAuth helper for social access and one shared root AuthProvider; it prevents competing session listeners and broken provider redirects.
+- Authorize management through protected user_roles and database policies, never browser email comparisons; browser state cannot grant privileges.
+- Persist alert subscriptions only after verified social access and a successful owner-scoped write; notification permission alone is not subscription success.

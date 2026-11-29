@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
+import { mapSupabaseUser } from './auth';
+import { canActivateAlerts } from './auth-policy';
 import { supabase } from '../integrations/supabase/client';
 import { getStoredFavorites, getStoredFavoriteChampionships } from './favorites';
 
@@ -113,6 +115,10 @@ export async function subscribeToPush(
   }
 
   try {
+    const { data: identity, error: identityError } = await supabase.auth.getUser();
+    if (identityError || !identity.user || !canActivateAlerts(mapSupabaseUser(identity.user))) {
+      return { success: false, message: 'Entre com Google, Microsoft ou Apple para ativar os alertas.' };
+    }
     // 1. Pedir permissão ao usuário
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') {
@@ -131,59 +137,27 @@ export async function subscribeToPush(
     // Aguarda o Service Worker estar pronto
     const readyReg = await navigator.serviceWorker.ready;
 
-    // 3. Obter ou criar Push Subscription remoto (com fallback gracioso caso o push service externo falhe)
-    let sub: PushSubscription | null = null;
-    try {
-      sub = await readyReg.pushManager.getSubscription();
-      if (!sub) {
-        const appServerKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
-        sub = await readyReg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: appServerKey.buffer as ArrayBuffer,
-        });
-      }
-    } catch (pushErr) {
-      console.warn('[Push] PushManager remoto não disponível neste ambiente, utilizando notificações locais ativas:', pushErr);
+    let sub = await readyReg.pushManager.getSubscription();
+    if (!sub) {
+      const key = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+      sub = await readyReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key.buffer as ArrayBuffer });
     }
-
-    const subJson = sub ? sub.toJSON() : null;
-    const endpoint = sub ? sub.endpoint : `local_${Date.now()}`;
-    const p256dh = subJson?.keys?.p256dh || 'local';
-    const auth = subJson?.keys?.auth || 'local';
-
-    // 4. Salvar preferências e status ativo
+    const json = sub.toJSON();
+    const p256dh = json.keys?.['p256dh'];
+    const auth = json.keys?.['auth'];
+    if (!p256dh || !auth) return { success: false, message: 'Não foi possível registrar este dispositivo.' };
     const teams = favoriteTeams ?? getStoredFavorites();
     const champs = favoriteChampionships ?? getStoredFavoriteChampionships();
     const prefs = preferences ?? getStoredPreferences();
-
+    const { error } = await supabase.from('push_subscriptions').upsert({
+      user_id: identity.user.id,
+      endpoint: sub.endpoint, p256dh, auth,
+      favorite_teams: teams, favorite_championships: champs,
+      ...prefs, user_agent: navigator.userAgent, updated_at: new Date().toISOString(),
+    }, { onConflict: 'endpoint' });
+    if (error) return { success: false, message: 'Não foi possível salvar seus alertas. Tente novamente.' };
     saveStoredPreferences(prefs);
-    localStorage.setItem(STATUS_STORAGE_KEY, 'true');
-
-    if (supabase && sub) {
-      try {
-        await supabase.from('push_subscriptions').upsert(
-          {
-            endpoint,
-            p256dh,
-            auth,
-            favorite_teams: teams,
-            favorite_championships: champs,
-            notify_pregame: prefs.notify_pregame,
-            notify_kickoff: prefs.notify_kickoff,
-            notify_goals: prefs.notify_goals,
-            notify_halftime: prefs.notify_halftime,
-            notify_end: prefs.notify_end,
-            notify_lineups: prefs.notify_lineups,
-            notify_table_change: prefs.notify_table_change,
-            user_agent: navigator.userAgent,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'endpoint' }
-        );
-      } catch (dbErr) {
-        console.warn('[Push] Falha ao sincronizar com banco:', dbErr);
-      }
-    }
+    localStorage.setItem(STATUS_STORAGE_KEY, identity.user.id);
 
     // Dispara notificação imediata de boas-vindas para confirmação visual no celular/desktop
     sendLocalTestNotification(teams[0] || 'Jogos ao Vivo');
@@ -214,7 +188,8 @@ export async function unsubscribeFromPush(): Promise<boolean> {
       const endpoint = sub.endpoint;
       await sub.unsubscribe();
       if (supabase && endpoint) {
-        await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint);
+        const { error } = await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint);
+        if (error) return false;
       }
     }
     localStorage.removeItem(STATUS_STORAGE_KEY);
@@ -281,7 +256,9 @@ export function usePushNotifications() {
 
     setPermission(Notification.permission);
 
-    const isStoredSub = localStorage.getItem(STATUS_STORAGE_KEY) === 'true';
+    const { data: identity } = await supabase.auth.getUser();
+    if (!identity.user || !canActivateAlerts(mapSupabaseUser(identity.user))) { setIsSubscribed(false); return; }
+    const isStoredSub = localStorage.getItem(STATUS_STORAGE_KEY) === identity.user.id;
     if (Notification.permission === 'granted' && isStoredSub) {
       setIsSubscribed(true);
       return;
@@ -291,7 +268,9 @@ export function usePushNotifications() {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) {
         const sub = await reg.pushManager.getSubscription();
-        setIsSubscribed(Boolean(sub && Notification.permission === 'granted'));
+        if (!sub) { setIsSubscribed(false); return; }
+        const { data: row } = await supabase.from('push_subscriptions').select('id').eq('endpoint', sub.endpoint).eq('user_id', identity.user.id).maybeSingle();
+        setIsSubscribed(Boolean(row && Notification.permission === 'granted'));
       } else {
         setIsSubscribed(isStoredSub && Notification.permission === 'granted');
       }
@@ -301,7 +280,9 @@ export function usePushNotifications() {
   }, []);
 
   useEffect(() => {
-    checkStatus();
+    void checkStatus();
+    window.addEventListener('jogosdehoje_auth_change', checkStatus);
+    return () => window.removeEventListener('jogosdehoje_auth_change', checkStatus);
   }, [checkStatus]);
 
   const toggleSubscription = async (
@@ -311,7 +292,8 @@ export function usePushNotifications() {
     setIsLoading(true);
     try {
       if (isSubscribed) {
-        await unsubscribeFromPush();
+        const removed = await unsubscribeFromPush();
+        if (!removed) return { success: false, message: 'Não foi possível desativar os alertas. Tente novamente.' };
         setIsSubscribed(false);
         return { success: true, message: 'Alertas desativados.' };
       } else {

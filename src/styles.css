@@ -12,6 +12,12 @@
   --radius-2xl: calc(var(--radius) + 8px);
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
+  --color-overlay: var(--overlay);
+  --color-social: var(--social);
+  --color-social-foreground: var(--social-foreground);
+  --color-social-border: var(--social-border);
+  --color-apple: var(--apple);
+  --color-apple-foreground: var(--apple-foreground);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -34,6 +40,12 @@
 }
 
 :root {
+  --overlay: rgb(0 0 0 / 75%);
+  --social: #FFFFFF;
+  --social-foreground: #1F1F1F;
+  --social-border: #747775;
+  --apple: #000000;
+  --apple-foreground: #FFFFFF;
   --radius: 0.875rem;
 
   /* Light Mode Tokens — Estádio de Dia (Vibrante e Nítido) */
@@ -74,6 +86,11 @@
 }
 
 .dark {
+  --social: #131314;
+  --social-foreground: #E3E3E3;
+  --social-border: #8E918F;
+  --apple: #FFFFFF;
+  --apple-foreground: #000000;
   /* Dark Mode Tokens — Estádio Noturno Sob Refletores */
   --background: oklch(0.13 0.028 158);
   --foreground: oklch(0.98 0.006 155);

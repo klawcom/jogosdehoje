@@ -1,3 +1,4 @@
+import { AuthProvider } from "../lib/auth";
 import { useEffect } from "react";
 import { Outlet, Link, createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 
@@ -58,14 +59,12 @@ export const Route = createRootRoute({
           "Não perca nenhum lance! Acompanhe jogos de futebol ao vivo hoje, onde assistir na TV e Streaming, placar e gols em tempo real e alertas no celular.",
       },
       { property: "og:type", content: "website" },
-      { property: "og:image", content: "/logo.png?v=6" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "Jogos ao Vivo — Futebol na TV e Streaming" },
       {
         name: "twitter:description",
         content: "Acompanhe jogos de futebol ao vivo hoje, placar em tempo real e onde assistir na TV e streaming.",
       },
-      { name: "twitter:image", content: "/logo.png?v=6" },
     ],
     links: [
       { rel: "manifest", href: "/manifest.webmanifest" },
@@ -183,7 +182,7 @@ function RootComponent() {
           </div>
         </div>
       )}
-      <Outlet />
+      <AuthProvider><Outlet /></AuthProvider>
       <PwaInstallBanner />
     </>
   );

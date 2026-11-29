@@ -49,12 +49,20 @@ import {
 import { sendLocalTestNotification } from '../lib/push-notifications';
 import {
   useAuth,
-  isAuthorizedAdmin,
 } from '../lib/auth';
 import { AuthFormContent } from '../components/auth-modal';
 import { supabase } from '../integrations/supabase/client';
 
 export const Route = createFileRoute('/admin')({
+  head: () => ({ meta: [
+    { title: 'Gestão — Jogos de Hoje' },
+    { name: 'description', content: 'Painel de gestão de alertas e configurações do Jogos de Hoje.' },
+    { property: 'og:title', content: 'Gestão — Jogos de Hoje' },
+    { property: 'og:description', content: 'Gestão de alertas e configurações do Jogos de Hoje.' },
+    { property: 'og:type', content: 'website' },
+    { name: 'twitter:card', content: 'summary' },
+    { name: 'robots', content: 'noindex' },
+  ] }),
   component: AdminDashboardPage,
 });
 
@@ -136,7 +144,7 @@ function AdminDashboardPage() {
     oauthError,
     signOut,
   } = useAuth();
-  const isManager = Boolean(isUserLoggedIn && isAdmin && isAuthorizedAdmin(user?.email));
+  const isManager = Boolean(isUserLoggedIn && isAdmin);
 
   // Active Tab state for clean modularization
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');

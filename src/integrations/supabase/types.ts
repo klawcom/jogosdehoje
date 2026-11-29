@@ -14,16 +14,288 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      matches: {
+        Row: {
+          championship: string
+          channel_types: string[]
+          channels: Json
+          created_at: string | null
+          date: string
+          id: string
+          match_title: string
+          source: string | null
+          team_away: string
+          team_home: string
+          time_br: string
+          updated_at: string | null
+        }
+        Insert: {
+          championship: string
+          channel_types?: string[]
+          channels?: Json
+          created_at?: string | null
+          date: string
+          id: string
+          match_title: string
+          source?: string | null
+          team_away: string
+          team_home: string
+          time_br: string
+          updated_at?: string | null
+        }
+        Update: {
+          championship?: string
+          channel_types?: string[]
+          channels?: Json
+          created_at?: string | null
+          date?: string
+          id?: string
+          match_title?: string
+          source?: string | null
+          team_away?: string
+          team_home?: string
+          time_br?: string
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string | null
+          endpoint: string
+          favorite_championships: string[]
+          favorite_teams: string[]
+          id: string
+          notify_end: boolean
+          notify_goals: boolean
+          notify_halftime: boolean
+          notify_kickoff: boolean
+          notify_lineups: boolean
+          notify_pregame: boolean
+          notify_table_change: boolean
+          p256dh: string
+          updated_at: string | null
+          user_agent: string | null
+          user_id: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string | null
+          endpoint: string
+          favorite_championships?: string[]
+          favorite_teams?: string[]
+          id?: string
+          notify_end?: boolean
+          notify_goals?: boolean
+          notify_halftime?: boolean
+          notify_kickoff?: boolean
+          notify_lineups?: boolean
+          notify_pregame?: boolean
+          notify_table_change?: boolean
+          p256dh: string
+          updated_at?: string | null
+          user_agent?: string | null
+          user_id?: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string | null
+          endpoint?: string
+          favorite_championships?: string[]
+          favorite_teams?: string[]
+          id?: string
+          notify_end?: boolean
+          notify_goals?: boolean
+          notify_halftime?: boolean
+          notify_kickoff?: boolean
+          notify_lineups?: boolean
+          notify_pregame?: boolean
+          notify_table_change?: boolean
+          p256dh?: string
+          updated_at?: string | null
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      sent_notifications_log: {
+        Row: {
+          body: string
+          event_type: string
+          id: string
+          match_id: string
+          recipient_count: number | null
+          sent_at: string | null
+          title: string
+        }
+        Insert: {
+          body: string
+          event_type: string
+          id?: string
+          match_id: string
+          recipient_count?: number | null
+          sent_at?: string | null
+          title: string
+        }
+        Update: {
+          body?: string
+          event_type?: string
+          id?: string
+          match_id?: string
+          recipient_count?: number | null
+          sent_at?: string | null
+          title?: string
+        }
+        Relationships: []
+      }
+      site_interactions: {
+        Row: {
+          created_at: string | null
+          id: string
+          interaction_type: string
+          target_id: string | null
+          visitor_id: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          interaction_type: string
+          target_id?: string | null
+          visitor_id?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          interaction_type?: string
+          target_id?: string | null
+          visitor_id?: string | null
+        }
+        Relationships: []
+      }
+      site_settings: {
+        Row: {
+          announcement_enabled: boolean
+          announcement_link: string | null
+          announcement_text: string | null
+          custom_logo_url: string | null
+          key: string
+          site_tagline: string
+          site_title: string
+          updated_at: string | null
+          whatsapp_group_url: string | null
+        }
+        Insert: {
+          announcement_enabled?: boolean
+          announcement_link?: string | null
+          announcement_text?: string | null
+          custom_logo_url?: string | null
+          key: string
+          site_tagline?: string
+          site_title?: string
+          updated_at?: string | null
+          whatsapp_group_url?: string | null
+        }
+        Update: {
+          announcement_enabled?: boolean
+          announcement_link?: string | null
+          announcement_text?: string | null
+          custom_logo_url?: string | null
+          key?: string
+          site_tagline?: string
+          site_title?: string
+          updated_at?: string | null
+          whatsapp_group_url?: string | null
+        }
+        Relationships: []
+      }
+      site_visits: {
+        Row: {
+          id: string
+          page: string
+          referrer: string | null
+          user_agent: string | null
+          visited_at: string | null
+          visitor_id: string
+        }
+        Insert: {
+          id?: string
+          page?: string
+          referrer?: string | null
+          user_agent?: string | null
+          visited_at?: string | null
+          visitor_id: string
+        }
+        Update: {
+          id?: string
+          page?: string
+          referrer?: string | null
+          user_agent?: string | null
+          visited_at?: string | null
+          visitor_id?: string
+        }
+        Relationships: []
+      }
+      sync_logs: {
+        Row: {
+          id: string
+          last_sync_at: string | null
+          message: string | null
+          source: string | null
+          status: string
+          total_matches: number | null
+        }
+        Insert: {
+          id?: string
+          last_sync_at?: string | null
+          message?: string | null
+          source?: string | null
+          status: string
+          total_matches?: number | null
+        }
+        Update: {
+          id?: string
+          last_sync_at?: string | null
+          message?: string | null
+          source?: string | null
+          status?: string
+          total_matches?: number | null
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "user"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +422,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "user"],
+    },
   },
 } as const
