@@ -235,7 +235,22 @@ function JogosDeHoje() {
   const searchParams = Route.useSearch();
 
   const [days, setDays] = useState<DaySchedule[]>(loaderData?.days || []);
-  const [selectedDayIndex, setSelectedDayIndex] = useState<number>(0);
+
+  // Guarda a data selecionada em string (YYYY-MM-DD) para imunidade a resets por background polling
+  const [selectedDate, setSelectedDate] = useState<string>(() => {
+    if (searchParams?.date) return searchParams.date;
+    const initialDays = loaderData?.days || [];
+    const today = initialDays.find((d) => d.isToday);
+    return today?.date || initialDays[0]?.date || '';
+  });
+
+  // Calcula o índice do dia atual selecionado com base na data fixa escolhida pelo usuário
+  const selectedDayIndex = useMemo(() => {
+    if (!days || days.length === 0) return 0;
+    const foundIdx = days.findIndex((d) => d.date === selectedDate);
+    return foundIdx >= 0 ? foundIdx : 0;
+  }, [days, selectedDate]);
+
   const [lastUpdated, setLastUpdated] = useState<string>(
     loaderData?.lastUpdated || getBrasiliaTimeString()
   );
@@ -299,24 +314,26 @@ function JogosDeHoje() {
     }
   }, [searchParams?.live]);
 
+  // Sincroniza se a URL tiver sido alterada via navegação direta
   useEffect(() => {
-    if (!days || days.length === 0) return;
-    if (searchParams?.date) {
-      const targetIdx = days.findIndex((d) => d.date === searchParams.date);
-      if (targetIdx >= 0) {
-        setSelectedDayIndex(targetIdx);
-        return;
-      }
+    if (searchParams?.date && searchParams.date !== selectedDate) {
+      setSelectedDate(searchParams.date);
     }
-    const todayIdx = days.findIndex((d) => d.isToday);
-    if (todayIdx >= 0) {
-      setSelectedDayIndex(todayIdx);
+  }, [searchParams?.date]);
+
+  const handleSelectDay = (targetDate: string) => {
+    setSelectedDate(targetDate);
+    if (typeof window !== "undefined") {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("date", targetDate);
+        window.history.replaceState({}, "", url.toString());
+      } catch {}
     }
-  }, [days, searchParams?.date]);
+  };
 
   const selectDateByStr = (dateStr: string) => {
-    const idx = days.findIndex((d) => d.date === dateStr);
-    if (idx >= 0) setSelectedDayIndex(idx);
+    handleSelectDay(dateStr);
   };
 
   // Silent background auto-update for live scores and status without page reload
@@ -521,11 +538,15 @@ function JogosDeHoje() {
   const canGoNext = selectedDayIndex < days.length - 1;
 
   const handlePrevDay = () => {
-    if (canGoPrev) setSelectedDayIndex((prev) => prev - 1);
+    if (canGoPrev && days[selectedDayIndex - 1]) {
+      handleSelectDay(days[selectedDayIndex - 1].date);
+    }
   };
 
   const handleNextDay = () => {
-    if (canGoNext) setSelectedDayIndex((prev) => prev + 1);
+    if (canGoNext && days[selectedDayIndex + 1]) {
+      handleSelectDay(days[selectedDayIndex + 1].date);
+    }
   };
 
   const handleShareWhatsApp = () => {
@@ -649,7 +670,7 @@ function JogosDeHoje() {
                     <button
                       key={d.date}
                       type="button"
-                      onClick={() => setSelectedDayIndex(idx)}
+                      onClick={() => handleSelectDay(d.date)}
                       className={`shrink-0 rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                         isActive
                           ? "bg-primary text-primary-foreground shadow-[0_0_14px_rgba(16,185,129,0.4)]"
