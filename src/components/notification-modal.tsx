@@ -60,7 +60,7 @@ export function NotificationModal({
     sendLocalTestNotification,
   } = usePushNotifications();
 
-  const { user, isAuthenticated, signOut } = useAuth();
+  const { user, isAuthenticated, oauthError, signOut } = useAuth();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [testSent, setTestSent] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
@@ -72,17 +72,21 @@ export function NotificationModal({
 
   if (!isOpen) return null;
 
-  const handleToggle = async () => {
-    if (!isAuthenticated) {
-      setIsAuthModalOpen(true);
-      return;
-    }
+  const executeSubscriptionToggle = async () => {
     setFeedbackMessage(null);
     const result = await toggleSubscription(favorites, favoriteChampionships);
     setFeedbackMessage(result.message);
     if (result.success && whistleOn) {
       playRefereeWhistle(whistleVol);
     }
+  };
+
+  const handleToggle = async () => {
+    if (!isAuthenticated) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    await executeSubscriptionToggle();
   };
 
   const handleTestNotification = async () => {
@@ -553,16 +557,17 @@ export function NotificationModal({
         </div>
       </div>
 
-      {/* Auth Modal Modal */}
+      {/* Auth Modal */}
       <AuthModal
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
         onSuccess={() => {
           setIsAuthModalOpen(false);
-          handleToggle();
+          executeSubscriptionToggle();
         }}
+        initialError={oauthError}
         title="Entre para Ativar Notificações"
-        subtitle="Conecte sua conta para garantir que você receba todos os gols, escalações e partidas em tempo real."
+        subtitle="Autentique com sua conta real para garantir que você receba gols, escalações e partidas em tempo real."
       />
     </div>
   );

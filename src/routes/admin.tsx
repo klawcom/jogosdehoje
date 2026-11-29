@@ -50,11 +50,8 @@ import { sendLocalTestNotification } from '../lib/push-notifications';
 import {
   useAuth,
   isAuthorizedAdmin,
-  signInWithSocial,
-  loginWithEmail,
-  sendEmailOtp,
-  verifyEmailOtp,
 } from '../lib/auth';
+import { AuthFormContent } from '../components/auth-modal';
 import { supabase } from '../integrations/supabase/client';
 
 export const Route = createFileRoute('/admin')({
@@ -131,8 +128,15 @@ const BAR_COLORS = [
 
 function AdminDashboardPage() {
   const { settings, saveSettings } = useSiteSettings();
-  const { user, isAuthenticated: isUserLoggedIn, signOut } = useAuth();
-  const isManager = isAuthorizedAdmin(user?.email);
+  const {
+    user,
+    isAuthenticated: isUserLoggedIn,
+    isAdmin,
+    isLoading: isAuthLoading,
+    oauthError,
+    signOut,
+  } = useAuth();
+  const isManager = Boolean(isUserLoggedIn && isAdmin && isAuthorizedAdmin(user?.email));
 
   // Active Tab state for clean modularization
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
@@ -161,14 +165,6 @@ function AdminDashboardPage() {
   // Sincronização manual
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
-
-  // Login discreto e seguro (sem expor e-mails ou botões de gestor ao público)
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginStep, setLoginStep] = useState<'input' | 'verify'>('input');
-  const [loginOtpCode, setLoginOtpCode] = useState('');
-  const [loginError, setLoginError] = useState<string | null>(null);
-  const [loginSuccess, setLoginSuccess] = useState<string | null>(null);
-  const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
 
   useEffect(() => {
     setFormData(settings);
@@ -200,73 +196,6 @@ function AdminDashboardPage() {
       }
     } finally {
       setIsResetting(false);
-    }
-  };
-
-  const [adminAuthMode, setAdminAuthMode] = useState<'options' | 'google' | 'apple'>('options');
-
-  const handleAdminSocialAuth = async (provider: 'google' | 'apple', email: string) => {
-    setIsSubmittingAuth(true);
-    setLoginError(null);
-    setLoginSuccess(null);
-
-    const clean = email.trim().toLowerCase();
-    if (!clean || !clean.includes('@') || !clean.includes('.')) {
-      setLoginError('Digite um e-mail válido.');
-      setIsSubmittingAuth(false);
-      return;
-    }
-
-    if (!isAuthorizedAdmin(clean)) {
-      setLoginError(`Acesso negado: O e-mail (${clean}) não possui permissão de gestor.`);
-      setIsSubmittingAuth(false);
-      return;
-    }
-
-    try {
-      const res = await signInWithSocial(provider, clean);
-      if (res.success && res.user) {
-        setLoginSuccess('Acesso de gestor autorizado com sucesso!');
-        await loadAnalytics();
-      } else {
-        setLoginError(res.message);
-      }
-    } catch {
-      setLoginError('Falha ao autenticar. Tente novamente.');
-    } finally {
-      setIsSubmittingAuth(false);
-    }
-  };
-
-  const handleDirectEmailLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginError(null);
-    setLoginSuccess(null);
-
-    const clean = loginEmail.trim().toLowerCase();
-    if (!clean || !clean.includes('@') || !clean.includes('.')) {
-      setLoginError('Digite um endereço de e-mail válido.');
-      return;
-    }
-
-    if (!isAuthorizedAdmin(clean)) {
-      setLoginError(`Acesso negado: O e-mail (${clean}) não possui privilégios de gestor.`);
-      return;
-    }
-
-    setIsSubmittingAuth(true);
-    try {
-      const res = await loginWithEmail(clean);
-      if (res.success && res.user) {
-        setLoginSuccess('Acesso de gestor liberado com sucesso!');
-        await loadAnalytics();
-      } else {
-        setLoginError(res.message);
-      }
-    } catch {
-      setLoginError('Falha ao autenticar gestor. Tente novamente.');
-    } finally {
-      setIsSubmittingAuth(false);
     }
   };
 
@@ -312,238 +241,50 @@ function AdminDashboardPage() {
   };
 
   // =========================================================================
-  // TELA DE LOGIN DISCRETA (SEM EXPOR EMAILS DO GESTOR OU BOTÕES REVELADORES)
+  // VERIFICAÇÃO DE SESSÃO REAL & TELA DE LOGIN RESTRITO (ZERO BYPASS)
   // =========================================================================
+  if (isAuthLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 bg-background text-foreground">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="text-xs font-bold text-muted-foreground">
+            Verificando autenticação segura no servidor...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (!isManager) {
     return (
       <div className="min-h-screen flex items-center justify-center p-3.5 sm:p-6 bg-background text-foreground">
-        <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-2xl space-y-4 text-center ring-1 ring-border">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 ring-1 ring-emerald-500/30">
-            <Lock className="h-6 w-6" />
-          </div>
-
-          <div>
-            <h1 className="text-lg sm:text-xl font-black text-foreground">Área Administrativa</h1>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Acesso restrito. Faça login com sua conta para continuar.
-            </p>
-          </div>
-
-          {/* Feedback de erro ou sucesso */}
-          {loginError && (
-            <div className="rounded-xl bg-destructive/15 border border-destructive/30 p-3 text-xs font-semibold text-destructive flex items-center gap-2 text-left">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{loginError}</span>
-            </div>
-          )}
-
-          {loginSuccess && (
-            <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/30 p-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-2 text-left">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>{loginSuccess}</span>
-            </div>
-          )}
-
-          {/* Se estiver logado com e-mail não autorizado */}
+        <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-2xl space-y-4 ring-1 ring-border">
           {isUserLoggedIn && !isManager && (
             <div className="rounded-xl bg-amber-500/15 border border-amber-500/30 p-3 text-xs text-amber-800 dark:text-amber-300 text-left space-y-2">
               <p>
-                Você está conectado com <strong>{user?.email || user?.name}</strong>, que não possui permissão de gestor.
+                A conta <strong>{user?.email || user?.name}</strong> está autenticada, mas não possui permissão de gestor.
               </p>
               <button
                 type="button"
                 onClick={signOut}
                 className="text-xs font-bold underline hover:opacity-80 cursor-pointer"
               >
-                Desconectar e entrar com outra conta
+                Desconectar e entrar com uma conta autorizada
               </button>
             </div>
           )}
 
-          {/* Modo de Login: Opções Principais */}
-          {adminAuthMode === 'options' && (
-            <div className="space-y-3 pt-1">
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAdminAuthMode('google');
-                    setLoginError(null);
-                    setLoginSuccess(null);
-                  }}
-                  disabled={isSubmittingAuth}
-                  className="w-full flex items-center justify-center gap-3 rounded-2xl border border-border bg-background py-2.5 px-4 text-xs font-extrabold text-foreground hover:bg-muted/80 hover:border-foreground/30 transition shadow-sm cursor-pointer"
-                >
-                  <svg className="h-4 w-4" viewBox="0 0 24 24">
-                    <path
-                      fill="#4285F4"
-                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                    />
-                  </svg>
-                  <span>Continuar com Google</span>
-                </button>
+          <AuthFormContent
+            title="Área Administrativa"
+            subtitle="Acesso restrito. Autentique-se com uma conta real autorizada para continuar."
+            initialError={oauthError}
+            onSuccess={() => {
+              loadAnalytics();
+            }}
+          />
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAdminAuthMode('apple');
-                    setLoginError(null);
-                    setLoginSuccess(null);
-                  }}
-                  disabled={isSubmittingAuth}
-                  className="w-full flex items-center justify-center gap-3 rounded-2xl border border-border bg-background py-2.5 px-4 text-xs font-extrabold text-foreground hover:bg-muted/80 hover:border-foreground/30 transition shadow-sm cursor-pointer"
-                >
-                  <svg className="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.84c.64-.78 1.08-1.87.96-2.96-.93.04-2.06.62-2.72 1.4-.58.67-1.09 1.77-.95 2.84 1.04.08 2.1-.53 2.71-1.28" />
-                  </svg>
-                  <span>Continuar com Apple</span>
-                </button>
-              </div>
-
-              <div className="relative flex items-center justify-center py-1">
-                <div className="border-t border-border w-full" />
-                <span className="bg-card px-3 text-[10px] font-bold text-muted-foreground uppercase tracking-wider shrink-0">
-                  ou acesse por e-mail
-                </span>
-                <div className="border-t border-border w-full" />
-              </div>
-
-              <form onSubmit={handleDirectEmailLogin} className="space-y-3">
-                <input
-                  type="email"
-                  value={loginEmail}
-                  onChange={(e) => {
-                    setLoginEmail(e.target.value);
-                    setLoginError(null);
-                  }}
-                  placeholder="Digite seu e-mail de gestor"
-                  className="w-full rounded-2xl border border-border bg-background py-2.5 px-3.5 text-xs font-semibold text-foreground focus:border-primary focus:outline-none"
-                  required
-                />
-
-                <button
-                  type="submit"
-                  disabled={isSubmittingAuth}
-                  className="w-full flex items-center justify-center gap-2 rounded-2xl bg-primary py-2.5 text-xs font-extrabold text-primary-foreground shadow-lg hover:opacity-95 transition cursor-pointer"
-                >
-                  {isSubmittingAuth ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
-                  <span>Acessar Painel de Gestor</span>
-                </button>
-              </form>
-            </div>
-          )}
-
-          {/* Modo de Login: Google */}
-          {adminAuthMode === 'google' && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleAdminSocialAuth('google', loginEmail);
-              }}
-              className="space-y-3.5 pt-1 text-left"
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setAdminAuthMode('options');
-                  setLoginError(null);
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground transition cursor-pointer"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" /> Voltar às opções
-              </button>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-foreground">
-                  Conta Google Autorizada (@gmail.com)
-                </label>
-                <input
-                  type="email"
-                  value={loginEmail}
-                  onChange={(e) => {
-                    setLoginEmail(e.target.value);
-                    setLoginError(null);
-                  }}
-                  placeholder="exemplo@gmail.com"
-                  className="w-full rounded-2xl border border-border bg-background py-2.5 px-3.5 text-xs font-semibold text-foreground focus:border-primary focus:outline-none"
-                  autoFocus
-                  required
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSubmittingAuth}
-                className="w-full flex items-center justify-center gap-2 rounded-2xl bg-primary py-2.5 text-xs font-extrabold text-primary-foreground shadow-lg hover:opacity-95 transition cursor-pointer"
-              >
-                {isSubmittingAuth ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                <span>Confirmar e Entrar com Google</span>
-              </button>
-            </form>
-          )}
-
-          {/* Modo de Login: Apple */}
-          {adminAuthMode === 'apple' && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleAdminSocialAuth('apple', loginEmail);
-              }}
-              className="space-y-3.5 pt-1 text-left"
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setAdminAuthMode('options');
-                  setLoginError(null);
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground transition cursor-pointer"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" /> Voltar às opções
-              </button>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-foreground">
-                  ID Apple Autorizado
-                </label>
-                <input
-                  type="email"
-                  value={loginEmail}
-                  onChange={(e) => {
-                    setLoginEmail(e.target.value);
-                    setLoginError(null);
-                  }}
-                  placeholder="exemplo@icloud.com"
-                  className="w-full rounded-2xl border border-border bg-background py-2.5 px-3.5 text-xs font-semibold text-foreground focus:border-primary focus:outline-none"
-                  autoFocus
-                  required
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSubmittingAuth}
-                className="w-full flex items-center justify-center gap-2 rounded-2xl bg-primary py-2.5 text-xs font-extrabold text-primary-foreground shadow-lg hover:opacity-95 transition cursor-pointer"
-              >
-                {isSubmittingAuth ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                <span>Confirmar e Entrar com Apple</span>
-              </button>
-            </form>
-          )}
-
-          <div className="pt-2 border-t border-border/70">
+          <div className="pt-2 border-t border-border/70 text-center">
             <Link
               to="/"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"

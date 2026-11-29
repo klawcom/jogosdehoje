@@ -112,7 +112,7 @@ export function SiteHeader({
   onSelectDate,
 }: SiteHeaderProps) {
   const { settings } = useSiteSettings();
-  const { user, isAuthenticated, isAdmin, signOut } = useAuth();
+  const { user, isAuthenticated, isAdmin, oauthError, clearOAuthError, signOut } = useAuth();
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement>(null);
@@ -657,9 +657,13 @@ export function SiteHeader({
       {/* Auth Modal for Quick Header Login */}
       <AuthModal
         isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          clearOAuthError();
+          setAuthModalOpen(false);
+        }}
+        initialError={oauthError}
         title="Entre no Jogos ao Vivo"
-        subtitle="Conecte sua conta para ativar alertas em tempo real no seu celular."
+        subtitle="Autentique com sua conta real para ativar alertas em tempo real no seu celular."
       />
     </header>
   );

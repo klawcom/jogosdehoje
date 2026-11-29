@@ -287,7 +287,21 @@ function JogosDeHoje() {
   } = useFavorites();
   const { isLiked, getLikeCount, toggleLike } = useLikes();
   const { isSubscribed: isNotificationsActive } = usePushNotifications();
-  const { requireAuth, isAuthModalOpen, closeAuthModal, handleAuthSuccess } = useAuth();
+  const {
+    requireAuth,
+    isAuthModalOpen,
+    openAuthModal,
+    closeAuthModal,
+    handleAuthSuccess,
+    oauthError,
+    clearOAuthError,
+  } = useAuth();
+
+  useEffect(() => {
+    if (oauthError) {
+      openAuthModal();
+    }
+  }, [oauthError]);
 
   const handleToggleMatchAlertWithAuth = (matchId: string) => {
     requireAuth(() => {
@@ -1071,10 +1085,17 @@ function JogosDeHoje() {
       {/* AUTHENTICATION MODAL */}
       <AuthModal
         isOpen={isAuthModalOpen}
-        onClose={closeAuthModal}
-        onSuccess={handleAuthSuccess}
-        title="Entre para Ativar Alertas"
-        subtitle="Conecte-se com Google, Microsoft, Apple ou E-mail para receber alertas de gols e partidas."
+        onClose={() => {
+          clearOAuthError();
+          closeAuthModal();
+        }}
+        onSuccess={(u) => {
+          clearOAuthError();
+          handleAuthSuccess(u);
+        }}
+        initialError={oauthError}
+        title="Entre com sua Conta Real"
+        subtitle="Autentique com Google, Apple, Microsoft ou E-mail verificado para ativar alertas."
       />
     </div>
   );
