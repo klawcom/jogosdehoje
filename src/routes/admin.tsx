@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import {
   BarChart3,
@@ -159,16 +159,19 @@ function AdminDashboardPage() {
   const [chartRange, setChartRange] = useState<'7days' | 'today'>('7days');
   const [isResetting, setIsResetting] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
 
   // Form states for settings
   const [formData, setFormData] = useState<SiteSettings>(settings);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   // Push broadcast state
   const [pushTitle, setPushTitle] = useState('⚽ Jogo Ao Vivo Começando!');
   const [pushBody, setPushBody] = useState('A bola acabou de rolar. Toque para ver transmissão e lances ao vivo.');
   const [pushSent, setPushSent] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
 
   // Sincronização manual
   const [isSyncing, setIsSyncing] = useState(false);
@@ -178,13 +181,7 @@ function AdminDashboardPage() {
     setFormData(settings);
   }, [settings]);
 
-  useEffect(() => {
-    if (isManager) {
-      loadAnalytics();
-    }
-  }, [isManager]);
-
-  const loadAnalytics = async () => {
+  const loadAnalytics = useCallback(async () => {
     setIsLoadingAnalytics(true);
     try {
       const data = await fetchAnalyticsDashboard();
@@ -192,15 +189,24 @@ function AdminDashboardPage() {
     } finally {
       setIsLoadingAnalytics(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (isManager) {
+      loadAnalytics();
+    }
+  }, [isManager, loadAnalytics]);
 
   const handleResetData = async () => {
     setIsResetting(true);
+    setResetError(null);
     try {
       const ok = await resetAnalyticsData();
       if (ok) {
         await loadAnalytics();
         setResetConfirmOpen(false);
+      } else {
+        setResetError('Não foi possível apagar os registros. Verifique sua permissão de gestor.');
       }
     } finally {
       setIsResetting(false);
@@ -211,10 +217,15 @@ function AdminDashboardPage() {
     e.preventDefault();
     setIsSaving(true);
     setSaveSuccess(false);
+    setSaveError(null);
     try {
-      await saveSettings(formData);
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 3000);
+      const ok = await saveSettings(formData);
+      if (ok) {
+        setSaveSuccess(true);
+        setTimeout(() => setSaveSuccess(false), 3000);
+      } else {
+        setSaveError('Falha ao salvar no servidor. Verifique sua permissão de gestor.');
+      }
     } finally {
       setIsSaving(false);
     }
@@ -222,8 +233,23 @@ function AdminDashboardPage() {
 
   const handleBroadcastPush = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPushError(null);
+
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission !== 'granted') {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        setPushError('Permissão de notificação negada no navegador. Libere no cadeado da barra de endereço.');
+        return;
+      }
+    }
+
+    const sent = await sendLocalTestNotification('Jogos ao Vivo', pushTitle, pushBody);
+    if (!sent) {
+      setPushError('Não foi possível disparar a notificação de teste neste navegador.');
+      return;
+    }
+
     setPushSent(true);
-    await sendLocalTestNotification('Jogos ao Vivo');
     setTimeout(() => setPushSent(false), 3500);
   };
 
@@ -232,16 +258,20 @@ function AdminDashboardPage() {
     setSyncMessage(null);
     try {
       if (supabase) {
-        await supabase.from('sync_logs').insert({
+        const { error } = await supabase.from('sync_logs').insert({
           status: 'success',
           message: 'Sincronização manual acionada pelo gestor',
           total_matches: analytics?.totalMatches || 0,
         });
+        if (error) {
+          setSyncMessage('Erro ao registrar sincronização no banco de dados.');
+          return;
+        }
       }
       setSyncMessage('Sincronização executada com sucesso!');
       await loadAnalytics();
     } catch {
-      setSyncMessage('Sincronização acionada.');
+      setSyncMessage('Falha ao executar sincronização.');
     } finally {
       setIsSyncing(false);
       setTimeout(() => setSyncMessage(null), 4000);
@@ -524,6 +554,9 @@ function AdminDashboardPage() {
                   <p className="text-xs text-muted-foreground">
                     Isso apagará o histórico acumulado de visitas e interações de teste nas tabelas do Supabase, zerando todas as métricas para início real da contagem.
                   </p>
+                  {resetError && (
+                    <p className="text-xs font-bold text-destructive">{resetError}</p>
+                  )}
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -868,6 +901,11 @@ function AdminDashboardPage() {
                     <CheckCircle2 className="h-4 w-4" /> Alterações publicadas!
                   </span>
                 )}
+                {saveError && (
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-destructive bg-destructive/10 px-3 py-1 rounded-full border border-destructive/30">
+                    <AlertCircle className="h-4 w-4" /> {saveError}
+                  </span>
+                )}
               </div>
 
               <form onSubmit={handleSaveSettings} className="rounded-2xl border border-border bg-card/95 p-5 shadow-sm space-y-4">
@@ -1164,6 +1202,11 @@ function AdminDashboardPage() {
                     <CheckCircle2 className="h-4 w-4" /> Banner atualizado!
                   </span>
                 )}
+                {saveError && (
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-destructive bg-destructive/10 px-3 py-1 rounded-full border border-destructive/30">
+                    <AlertCircle className="h-4 w-4" /> {saveError}
+                  </span>
+                )}
               </div>
 
               {/* Preview em tempo real */}
@@ -1304,6 +1347,10 @@ function AdminDashboardPage() {
                     className="w-full rounded-xl border border-border bg-background py-2.5 px-3 text-xs font-semibold text-foreground focus:border-primary focus:outline-none"
                   />
                 </div>
+
+                {pushError && (
+                  <p className="text-xs font-bold text-destructive">{pushError}</p>
+                )}
 
                 <div className="flex items-center justify-between pt-2">
                   <span className="text-xs text-muted-foreground">

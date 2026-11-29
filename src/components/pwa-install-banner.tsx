@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Download, Share2, X, PlusSquare, BellRing, Smartphone, Check } from 'lucide-react';
 import { isStandaloneApp, isIosDevice } from '../lib/push-notifications';
+import { ModalPortal } from './ui/modal-portal';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -147,16 +148,17 @@ export function PwaInstallBanner() {
 
       {/* Modal / Dica de instalação para iPhone / iPad no iOS */}
       {showIosGuide && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200"
-          onClick={() => setShowIosGuide(false)}
-        >
+        <ModalPortal onClose={() => setShowIosGuide(false)}>
           <div
-            className="w-full max-w-sm rounded-3xl border border-border bg-card p-5 shadow-2xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center overflow-y-auto bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+            onClick={() => setShowIosGuide(false)}
           >
+            <div
+              className="my-auto w-full max-w-sm rounded-3xl border border-border bg-card p-5 shadow-2xl space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
@@ -216,6 +218,7 @@ export function PwaInstallBanner() {
             </button>
           </div>
         </div>
+        </ModalPortal>
       )}
     </>
   );

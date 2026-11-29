@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Clock,
@@ -51,6 +51,7 @@ import { useAuth } from "../lib/auth";
 import { playRefereeWhistle } from "../lib/whistle-audio";
 import { AuthModal } from "../components/auth-modal";
 import { SiteFooter } from "../components/site-footer";
+import { ModalPortal } from "../components/ui/modal-portal";
 
 export const Route = createFileRoute("/")({
   component: JogosDeHoje,
@@ -235,6 +236,11 @@ function JogosDeHoje() {
   const searchParams = Route.useSearch();
 
   const [days, setDays] = useState<DaySchedule[]>(loaderData?.days || []);
+  const daysRef = useRef<DaySchedule[]>(days);
+
+  useEffect(() => {
+    daysRef.current = days;
+  }, [days]);
 
   // Guarda a data selecionada em string (YYYY-MM-DD) para imunidade a resets por background polling
   const [selectedDate, setSelectedDate] = useState<string>(() => {
@@ -301,7 +307,7 @@ function JogosDeHoje() {
     if (oauthError) {
       openAuthModal();
     }
-  }, [oauthError]);
+  }, [oauthError, openAuthModal]);
 
   const handleToggleMatchAlertWithAuth = (matchId: string) => {
     requireAuth(() => {
@@ -330,8 +336,8 @@ function JogosDeHoje() {
 
   // Sincroniza se a URL tiver sido alterada via navegação direta
   useEffect(() => {
-    if (searchParams?.date && searchParams.date !== selectedDate) {
-      setSelectedDate(searchParams.date);
+    if (searchParams?.date) {
+      setSelectedDate((prev) => (prev === searchParams.date ? prev : searchParams.date!));
     }
   }, [searchParams?.date]);
 
@@ -342,7 +348,9 @@ function JogosDeHoje() {
         const url = new URL(window.location.href);
         url.searchParams.set("date", targetDate);
         window.history.replaceState({}, "", url.toString());
-      } catch {}
+      } catch {
+        // Ignora falha ao atualizar query string em ambiente restrito
+      }
     }
   };
 
@@ -351,13 +359,15 @@ function JogosDeHoje() {
   };
 
   // Silent background auto-update for live scores and status without page reload
+  const hasDays = days.length > 0;
   useEffect(() => {
+    if (!hasDays) return;
     let isCancelled = false;
 
     const updateLiveScores = async () => {
       if (typeof document !== "undefined" && document.hidden) return;
       try {
-        const allMatches = days.flatMap((d) => d.matches);
+        const allMatches = daysRef.current.flatMap((d) => d.matches);
         if (allMatches.length === 0) return;
         const summary = allMatches.map((m) => ({
           id: m.id,
@@ -365,7 +375,7 @@ function JogosDeHoje() {
           team_home: m.team_home,
           team_away: m.team_away,
         }));
-        const res = await fetchLiveScoresServerFn({ data: summary as any });
+        const res = await fetchLiveScoresServerFn({ data: summary });
         if (isCancelled) return;
         if (res && res.success && res.scores && Object.keys(res.scores).length > 0) {
           setDays((prevDays) =>
@@ -388,7 +398,7 @@ function JogosDeHoje() {
       isCancelled = true;
       clearInterval(timer);
     };
-  }, [days.length]);
+  }, [hasDays]);
 
   const currentDay: DaySchedule | undefined = days[selectedDayIndex] || days[0];
 
@@ -396,7 +406,7 @@ function JogosDeHoje() {
     if (isRefreshing) return;
     setIsRefreshing(true);
     try {
-      let res: any = null;
+      let res: { days: DaySchedule[]; lastUpdated: string } | null = null;
       try {
         res = await fetchMatchesServerFn();
       } catch {
@@ -978,7 +988,7 @@ function JogosDeHoje() {
                         onOpenDetails={() => setActiveMatch(match)}
                         onOpenTeamDetails={(team) => setSelectedTeamName(team)}
                         hasMatchAlert={isMatchAlertActive(match.id)}
-                        onToggleMatchAlert={() => toggleMatchAlert(match.id)}
+                        onToggleMatchAlert={() => handleToggleMatchAlertWithAuth(match.id)}
                         onOpenLineup={() => setLineupMatch(match)}
                         theme={theme}
                       />
@@ -1171,12 +1181,12 @@ function CompactMatchCard({
             <TeamBadge
               teamName={match.team_home}
               size="md"
-              onClick={() => onOpenTeamDetails && onOpenTeamDetails(match.team_home)}
+              onClick={() => onOpenTeamDetails?.(match.team_home)}
             />
             <span
               onClick={(e) => {
                 e.stopPropagation();
-                onOpenTeamDetails && onOpenTeamDetails(match.team_home);
+                onOpenTeamDetails?.(match.team_home);
               }}
               title={`Toque para ver informações de ${match.team_home}`}
               className={`text-[15px] sm:text-base font-bold tracking-tight truncate cursor-pointer hover:underline hover:text-primary transition ${
@@ -1218,12 +1228,12 @@ function CompactMatchCard({
             <TeamBadge
               teamName={match.team_away}
               size="md"
-              onClick={() => onOpenTeamDetails && onOpenTeamDetails(match.team_away)}
+              onClick={() => onOpenTeamDetails?.(match.team_away)}
             />
             <span
               onClick={(e) => {
                 e.stopPropagation();
-                onOpenTeamDetails && onOpenTeamDetails(match.team_away);
+                onOpenTeamDetails?.(match.team_away);
               }}
               title={`Toque para ver informações de ${match.team_away || 'A definir'}`}
               className={`text-[15px] sm:text-base font-bold tracking-tight truncate cursor-pointer hover:underline hover:text-primary transition ${
@@ -1405,8 +1415,17 @@ function MatchDetailsModal({
   }, [match]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-4 backdrop-blur-md animate-in fade-in">
-      <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-2xl animate-in zoom-in-95 overflow-hidden">
+    <ModalPortal onClose={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/80 p-3 sm:p-4 backdrop-blur-md animate-in fade-in"
+        onClick={onClose}
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="relative my-auto w-full max-w-lg rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-2xl animate-in zoom-in-95 overflow-hidden"
+        >
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-72 h-36 bg-[radial-gradient(ellipse_at_top,_oklch(0.78_0.22_145_/_0.25),_transparent_70%)] pointer-events-none" />
 
         {/* Modal Header */}
@@ -1442,7 +1461,7 @@ function MatchDetailsModal({
                   size="lg"
                   onClick={() => {
                     onClose();
-                    onOpenTeamDetails && onOpenTeamDetails(match.team_home);
+                    onOpenTeamDetails?.(match.team_home);
                   }}
                 />
                 {homeFav && (
@@ -1454,7 +1473,7 @@ function MatchDetailsModal({
               <h4
                 onClick={() => {
                   onClose();
-                  onOpenTeamDetails && onOpenTeamDetails(match.team_home);
+                  onOpenTeamDetails?.(match.team_home);
                 }}
                 className="text-base sm:text-lg font-black text-foreground leading-tight cursor-pointer hover:underline hover:text-primary transition"
                 title={`Toque para ver informações de ${match.team_home}`}
@@ -1530,7 +1549,7 @@ function MatchDetailsModal({
                   onClick={() => {
                     if (match.team_away) {
                       onClose();
-                      onOpenTeamDetails && onOpenTeamDetails(match.team_away);
+                      onOpenTeamDetails?.(match.team_away);
                     }
                   }}
                 />
@@ -1544,7 +1563,7 @@ function MatchDetailsModal({
                 onClick={() => {
                   if (match.team_away) {
                     onClose();
-                    onOpenTeamDetails && onOpenTeamDetails(match.team_away);
+                    onOpenTeamDetails?.(match.team_away);
                   }
                 }}
                 className="text-base sm:text-lg font-black text-foreground leading-tight cursor-pointer hover:underline hover:text-primary transition"
@@ -1740,6 +1759,7 @@ function MatchDetailsModal({
           </button>
         </div>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   );
 }

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { MatchItem } from '../lib/types';
 import { TeamBadge } from './team-badge';
+import { ModalPortal } from './ui/modal-portal';
 import { getMatchStatus } from '../lib/match-status';
 import { fetchMatchLineup, MatchLineupResult, LineupPlayer } from '../lib/lineups';
 
@@ -39,10 +40,10 @@ export function LineupModal({
   const [activeTab, setActiveTab] = useState<'home' | 'away'>('home');
   const [lineupData, setLineupData] = useState<MatchLineupResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [lastFetchTime, setLastFetchTime] = useState<number>(0);
 
   // Carrega escalação da ESPN / Fontes oficiais ao abrir o modal
   useEffect(() => {
+    setActiveTab('home');
     if (!isOpen || !match) {
       setLineupData(null);
       return;
@@ -55,7 +56,6 @@ export function LineupModal({
       .then((res) => {
         if (!isMounted) return;
         setLineupData(res);
-        setLastFetchTime(Date.now());
       })
       .catch((err) => {
         console.warn('Erro ao carregar escalações:', err);
@@ -95,7 +95,6 @@ export function LineupModal({
     fetchMatchLineup(match)
       .then((res) => {
         setLineupData(res);
-        setLastFetchTime(Date.now());
       })
       .finally(() => {
         setIsLoading(false);
@@ -103,16 +102,17 @@ export function LineupModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-4 backdrop-blur-md animate-in fade-in"
-      onClick={onClose}
-    >
+    <ModalPortal onClose={onClose}>
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl max-h-[92vh] flex flex-col rounded-3xl border border-border bg-card shadow-2xl overflow-hidden ring-1 ring-border text-foreground"
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/80 p-3 sm:p-4 backdrop-blur-md animate-in fade-in"
+        onClick={onClose}
       >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="my-auto w-full max-w-xl max-h-[92vh] flex flex-col rounded-3xl border border-border bg-card shadow-2xl overflow-hidden ring-1 ring-border text-foreground"
+        >
         {/* Modal Top Header */}
         <div className="relative px-5 py-4 border-b border-border bg-muted/40 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -503,7 +503,8 @@ export function LineupModal({
           </button>
         </div>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   );
 }
 

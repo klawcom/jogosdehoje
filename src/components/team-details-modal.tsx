@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { MatchItem, StandingRow, StandingZone } from '../lib/types';
 import { TeamBadge } from './team-badge';
+import { ModalPortal } from './ui/modal-portal';
 import { getClubInfo } from '../lib/world-teams';
 import { useLikes } from '../lib/likes';
 import { fetchBrasileiraoStandings } from '../lib/standings';
@@ -97,11 +98,17 @@ export function TeamDetailsModal({
 
   // Busca dados de classificação se ainda não fornecidos
   useEffect(() => {
-    if (!teamName || initialStanding) {
-      if (initialStanding) setStanding(initialStanding);
+    if (!teamName) {
+      setStanding(null);
       return;
     }
 
+    if (initialStanding) {
+      setStanding(initialStanding);
+      return;
+    }
+
+    setStanding(null);
     let isMounted = true;
     setIsLoadingStanding(true);
 
@@ -173,16 +180,17 @@ export function TeamDetailsModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 sm:p-4 backdrop-blur-md animate-in fade-in"
-      onClick={onClose}
-    >
+    <ModalPortal onClose={onClose}>
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl max-h-[92vh] flex flex-col rounded-3xl border border-border bg-card shadow-2xl overflow-hidden ring-1 ring-border text-foreground animate-in zoom-in-95"
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/85 p-3 sm:p-4 backdrop-blur-md animate-in fade-in"
+        onClick={onClose}
       >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="my-auto w-full max-w-xl max-h-[92vh] flex flex-col rounded-3xl border border-border bg-card shadow-2xl overflow-hidden ring-1 ring-border text-foreground animate-in zoom-in-95"
+        >
         {/* TOP HERO HEADER */}
         <div className="relative px-5 pt-5 pb-4 border-b border-border bg-gradient-to-b from-primary/10 via-card to-card shrink-0">
           <div className="flex items-start justify-between gap-3">
@@ -608,6 +616,7 @@ export function TeamDetailsModal({
           </button>
         </div>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   );
 }

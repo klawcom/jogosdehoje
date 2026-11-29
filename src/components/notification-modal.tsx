@@ -26,6 +26,7 @@ import {
 import { TeamBadge } from './team-badge';
 import { useAuth } from '../lib/auth';
 import { AuthModal } from './auth-modal';
+import { ModalPortal } from './ui/modal-portal';
 import {
   getWhistleVolume,
   setWhistleVolume,
@@ -60,10 +61,11 @@ export function NotificationModal({
     sendLocalTestNotification,
   } = usePushNotifications();
 
-  const { user, isAuthenticated, oauthError, signOut } = useAuth();
+  const { user, isAuthenticated, oauthError, clearOAuthError, signOut } = useAuth();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [testSent, setTestSent] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [feedbackError, setFeedbackError] = useState(false);
 
   // Som de Apito de Futebol (Personalizável, baixo por padrão em 25%)
   const [whistleOn, setWhistleOn] = useState(() => isWhistleEnabled());
@@ -74,8 +76,10 @@ export function NotificationModal({
 
   const executeSubscriptionToggle = async () => {
     setFeedbackMessage(null);
+    setFeedbackError(false);
     const result = await toggleSubscription(favorites, favoriteChampionships);
     setFeedbackMessage(result.message);
+    setFeedbackError(!result.success);
     if (result.success && whistleOn) {
       playRefereeWhistle(whistleVol);
     }
@@ -90,12 +94,32 @@ export function NotificationModal({
   };
 
   const handleTestNotification = async () => {
-    setTestSent(true);
+    setFeedbackMessage(null);
+    setFeedbackError(false);
+
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission !== 'granted') {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        setFeedbackError(true);
+        setFeedbackMessage(
+          'Permissão de notificação negada ou bloqueada no navegador. Libere no ícone de cadeado da barra de endereço.'
+        );
+        return;
+      }
+    }
+
+    const sampleTeam = favorites.length > 0 ? favorites[0] : 'Flamengo';
+    const sent = await sendLocalTestNotification(sampleTeam);
+    if (!sent) {
+      setFeedbackError(true);
+      setFeedbackMessage('Não foi possível disparar a notificação de teste neste navegador.');
+      return;
+    }
+
     if (whistleOn) {
       playRefereeWhistle(whistleVol);
     }
-    const sampleTeam = favorites.length > 0 ? favorites[0] : 'Flamengo';
-    await sendLocalTestNotification(sampleTeam);
+    setTestSent(true);
     setTimeout(() => setTestSent(false), 3000);
   };
 
@@ -160,16 +184,17 @@ export function NotificationModal({
   ];
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-3.5 sm:p-4 animate-in fade-in duration-200"
-      onClick={onClose}
-    >
+    <ModalPortal onClose={onClose}>
       <div
-        className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-3xl border border-emerald-500/30 bg-card shadow-2xl overflow-hidden ring-1 ring-border text-foreground"
-        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/65 backdrop-blur-sm p-3.5 sm:p-4 animate-in fade-in duration-200"
+        onClick={onClose}
       >
+        <div
+          className="my-auto w-full max-w-lg max-h-[90vh] flex flex-col rounded-3xl border border-emerald-500/30 bg-card shadow-2xl overflow-hidden ring-1 ring-border text-foreground"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* Top Header */}
         <div className="relative px-5 py-4 border-b border-border bg-muted/40 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
@@ -322,7 +347,13 @@ export function NotificationModal({
               </div>
 
               {feedbackMessage && (
-                <p className="mt-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                <p
+                  className={`mt-2 text-xs font-medium ${
+                    feedbackError
+                      ? 'text-rose-500 dark:text-rose-400'
+                      : 'text-emerald-600 dark:text-emerald-400'
+                  }`}
+                >
                   {feedbackMessage}
                 </p>
               )}
@@ -560,15 +591,20 @@ export function NotificationModal({
       {/* Auth Modal */}
       <AuthModal
         isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
+        onClose={() => {
+          setIsAuthModalOpen(false);
+          clearOAuthError();
+        }}
         onSuccess={() => {
           setIsAuthModalOpen(false);
+          clearOAuthError();
           executeSubscriptionToggle();
         }}
         initialError={oauthError}
         title="Entre para Ativar Notificações"
         subtitle="Autentique com sua conta real para garantir que você receba gols, escalações e partidas em tempo real."
       />
-    </div>
+      </div>
+    </ModalPortal>
   );
 }

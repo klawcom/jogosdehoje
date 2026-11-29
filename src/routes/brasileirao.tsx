@@ -43,6 +43,8 @@ import { FloatingWhatsAppButton } from '../components/floating-whatsapp-button';
 import { FavoritesModal } from '../components/favorites-modal';
 import { NotificationModal } from '../components/notification-modal';
 import { SiteFooter } from '../components/site-footer';
+import { AuthModal } from '../components/auth-modal';
+import { useAuth } from '../lib/auth';
 import { usePushNotifications } from '../lib/push-notifications';
 import { trackVisit } from '../lib/analytics';
 
@@ -198,6 +200,25 @@ function BrasileiraoTabelaPage() {
     isFavoriteChampionship,
   } = useFavorites();
   const { isSubscribed: isNotificationsActive } = usePushNotifications();
+  const {
+    requireAuth,
+    isAuthModalOpen,
+    openAuthModal,
+    closeAuthModal,
+    handleAuthSuccess,
+    oauthError,
+    clearOAuthError,
+  } = useAuth();
+
+  useEffect(() => {
+    if (oauthError) {
+      openAuthModal();
+    }
+  }, [oauthError, openAuthModal]);
+
+  const handleToggleChampionshipAlertWithAuth = (championship: string) => {
+    requireAuth(() => toggleFavoriteChampionship(championship));
+  };
 
   useEffect(() => {
     if (searchParams?.tab) {
@@ -1350,7 +1371,7 @@ function BrasileiraoTabelaPage() {
         onToggleFavorite={toggleFavorite}
         favoriteChampionships={favoriteChampionships}
         isFavoriteChampionship={isFavoriteChampionship}
-        onToggleFavoriteChampionship={toggleFavoriteChampionship}
+        onToggleFavoriteChampionship={handleToggleChampionshipAlertWithAuth}
         onOpenNotifications={() => setShowNotificationModal(true)}
       />
 
@@ -1372,6 +1393,21 @@ function BrasileiraoTabelaPage() {
         initialStanding={
           entries.find((e) => e.teamName === selectedTeamForModal) || null
         }
+      />
+
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => {
+          clearOAuthError();
+          closeAuthModal();
+        }}
+        onSuccess={(u) => {
+          clearOAuthError();
+          handleAuthSuccess(u);
+        }}
+        initialError={oauthError}
+        title="Entre com sua Conta Real"
+        subtitle="Autentique com Google, Apple ou Microsoft para ativar alertas de campeonatos."
       />
     </div>
   );

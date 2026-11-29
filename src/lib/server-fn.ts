@@ -40,33 +40,41 @@ export const fetchMatchesServerFn = createServerFn({ method: 'GET' }).handler(as
       source: scrapeRes.source,
       message: scrapeRes.message,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const errMessage = err instanceof Error ? err.message : 'Erro inesperado ao buscar jogos';
     console.error('[fetchMatchesServerFn] Erro:', err);
     return {
       success: false,
       days: [],
       lastUpdated: '--:--',
       source: 'error',
-      message: err.message || 'Erro inesperado ao buscar jogos',
+      message: errMessage,
     };
   }
 });
 
+export interface LiveScoreMatchQuery {
+  id: string;
+  date: string;
+  team_home: string;
+  team_away: string;
+}
+
 /**
  * Silent background endpoint to fetch updated live scores without reloading the page
  */
-export const fetchLiveScoresServerFn = createServerFn({ method: 'POST' }).handler(
-  async (ctx: any) => {
+export const fetchLiveScoresServerFn = createServerFn({ method: 'POST' })
+  .validator((data: LiveScoreMatchQuery[]) => data)
+  .handler(async ({ data }) => {
     try {
-      const matches: MatchItem[] = ctx?.data || [];
+      const matches = (data || []) as MatchItem[];
       const scores = await getLiveScoresForMatches(matches);
       return { success: true, scores };
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.warn('[fetchLiveScoresServerFn] Erro:', err);
       return { success: false, scores: {} as Record<string, LiveScoreData> };
     }
-  }
-);
+  });
 
 /**
  * Fetches live Brasileirão Série A standings for SSR and silent background auto-sync

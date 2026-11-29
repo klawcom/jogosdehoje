@@ -13,6 +13,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { useSiteSettings } from '../lib/settings';
+import { ModalPortal } from './ui/modal-portal';
 
 interface SiteFooterProps {
   onOpenNotifications?: () => void;
@@ -135,16 +136,18 @@ export function SiteFooter({ onOpenNotifications }: SiteFooterProps) {
         </div>
       </div>
 
-      {/* MODAL 1: POR QUE USAR / 100% SEM PROPAGANDAS */}
-      {activeModal === 'no-ads' && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in"
-          onClick={() => setActiveModal(null)}
-          role="dialog"
-          aria-modal="true"
-        >
-          <div
-            className="relative w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
+      {activeModal !== null && (
+        <ModalPortal onClose={() => setActiveModal(null)}>
+          {/* MODAL 1: POR QUE USAR / 100% SEM PROPAGANDAS */}
+          {activeModal === 'no-ads' && (
+            <div
+              className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md p-4 animate-in fade-in"
+              onClick={() => setActiveModal(null)}
+              role="dialog"
+              aria-modal="true"
+            >
+              <div
+                className="relative my-auto w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -197,13 +200,13 @@ export function SiteFooter({ onOpenNotifications }: SiteFooterProps) {
       {/* MODAL 2: DADOS REAIS & FONTES SEGURAS */}
       {activeModal === 'sources' && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in"
+          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md p-4 animate-in fade-in"
           onClick={() => setActiveModal(null)}
           role="dialog"
           aria-modal="true"
         >
           <div
-            className="relative w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
+            className="relative my-auto w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -256,13 +259,13 @@ export function SiteFooter({ onOpenNotifications }: SiteFooterProps) {
       {/* MODAL 3: LGPD & PRIVACIDADE */}
       {activeModal === 'lgpd' && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in"
+          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md p-4 animate-in fade-in"
           onClick={() => setActiveModal(null)}
           role="dialog"
           aria-modal="true"
         >
           <div
-            className="relative w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
+            className="relative my-auto w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -317,13 +320,13 @@ export function SiteFooter({ onOpenNotifications }: SiteFooterProps) {
       {/* MODAL 4: SOBRE O SITE */}
       {activeModal === 'about' && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in"
+          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md p-4 animate-in fade-in"
           onClick={() => setActiveModal(null)}
           role="dialog"
           aria-modal="true"
         >
           <div
-            className="relative w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
+            className="relative my-auto w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -357,11 +360,13 @@ export function SiteFooter({ onOpenNotifications }: SiteFooterProps) {
               type="button"
               onClick={() => setActiveModal(null)}
               className="w-full rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground shadow hover:opacity-95 transition cursor-pointer"
-            >
-              Fechar
-            </button>
-          </div>
-        </div>
+                >
+                  Fechar
+                </button>
+              </div>
+            </div>
+          )}
+        </ModalPortal>
       )}
     </footer>
   );

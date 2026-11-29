@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Star, Trophy, X, Search, Check, Globe } from 'lucide-react';
 import { TeamBadge } from './team-badge';
+import { ModalPortal } from './ui/modal-portal';
 import {
   WORLD_CHAMPIONSHIPS,
   WORLD_TEAMS_CATALOG,
@@ -69,16 +70,17 @@ export function FavoritesModal({
   const totalSelections = favorites.length + favoriteChampionships.length;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-4 backdrop-blur-md animate-in fade-in"
-      onClick={onClose}
-    >
+    <ModalPortal onClose={onClose}>
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-3xl border border-border bg-card shadow-2xl overflow-hidden ring-1 ring-border text-foreground"
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/80 p-3 sm:p-4 backdrop-blur-md animate-in fade-in"
+        onClick={onClose}
       >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="my-auto w-full max-w-2xl max-h-[90vh] flex flex-col rounded-3xl border border-border bg-card shadow-2xl overflow-hidden ring-1 ring-border text-foreground"
+        >
         {/* Top Header */}
         <div className="relative px-5 py-4 border-b border-border bg-muted/40 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
@@ -333,6 +335,7 @@ export function FavoritesModal({
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   );
 }

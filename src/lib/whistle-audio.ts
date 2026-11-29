@@ -23,7 +23,9 @@ export function setWhistleVolume(volume: number): void {
   try {
     const clamped = Math.max(0, Math.min(1, volume));
     localStorage.setItem(VOLUME_STORAGE_KEY, clamped.toString());
-  } catch {}
+  } catch {
+    // Ignora falha de armazenamento em navegação privada
+  }
 }
 
 export function isWhistleEnabled(): boolean {
@@ -41,22 +43,28 @@ export function setWhistleEnabled(enabled: boolean): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(ENABLED_STORAGE_KEY, enabled ? 'true' : 'false');
-  } catch {}
+  } catch {
+    // Ignora falha de armazenamento em navegação privada
+  }
 }
 
 let audioContextCache: AudioContext | null = null;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+  const AudioContextClass =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioContextClass) return null;
-  if (!audioContextCache || audioContextCache.state === 'closed') {
-    audioContextCache = new AudioContextClass();
+  let ctx = audioContextCache;
+  if (!ctx || ctx.state === 'closed') {
+    ctx = new AudioContextClass();
+    audioContextCache = ctx;
   }
-  if (audioContextCache.state === 'suspended') {
-    audioContextCache.resume().catch(() => {});
+  if (ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
   }
-  return audioContextCache;
+  return ctx;
 }
 
 /**
@@ -150,5 +158,7 @@ export async function playRefereeWhistle(customVolume?: number): Promise<void> {
     const audio = new Audio('/audio/referee-whistle.wav');
     audio.volume = targetVolume;
     await audio.play();
-  } catch {}
+  } catch {
+    // Ignora bloqueio de reprodução automática do navegador
+  }
 }

@@ -85,13 +85,18 @@ async function syncFavoritesWithSupabase(teams: string[], champs: string[]) {
     const sub = await reg.pushManager.getSubscription();
     if (!sub) return;
 
-    await (supabase.from('push_subscriptions') as any)
+    const { data: identity } = await supabase.auth.getUser();
+    if (!identity.user) return;
+
+    await supabase
+      .from('push_subscriptions')
       .update({
         favorite_teams: teams,
         favorite_championships: champs,
         updated_at: new Date().toISOString(),
       })
-      .eq('endpoint', sub.endpoint);
+      .eq('endpoint', sub.endpoint)
+      .eq('user_id', identity.user.id);
   } catch (err) {
     console.warn('[Favorites] Falha ao sincronizar favoritos no banco:', err);
   }

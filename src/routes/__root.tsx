@@ -161,6 +161,19 @@ function RootComponent() {
     return () => observer.disconnect();
   }, []);
 
+  const bannerHref = (() => {
+    const raw =
+      settings.announcement_link?.trim() ||
+      (settings.whatsapp_group_url &&
+      settings.whatsapp_group_url.trim() !== 'https://chat.whatsapp.com/'
+        ? settings.whatsapp_group_url.trim()
+        : '');
+    if (!raw) return null;
+    return raw.startsWith('https://') || raw.startsWith('http://') || raw.startsWith('/')
+      ? raw
+      : null;
+  })();
+
   return (
     <>
       {/* Banner de Aviso Global configurado pelo Gestor no Painel */}
@@ -169,14 +182,14 @@ function RootComponent() {
           <div className="mx-auto flex max-w-6xl items-center justify-center gap-2 text-center text-xs font-bold sm:text-sm">
             <Megaphone className="h-4 w-4 shrink-0 animate-bounce" />
             <span>{settings.announcement_text}</span>
-            {settings.whatsapp_group_url && (
+            {bannerHref && (
               <a
-                href={settings.whatsapp_group_url}
-                target="_blank"
-                rel="noopener noreferrer"
+                href={bannerHref}
+                target={bannerHref.startsWith('/') ? undefined : '_blank'}
+                rel={bannerHref.startsWith('/') ? undefined : 'noopener noreferrer'}
                 className="ml-2 inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-extrabold hover:bg-white/30 transition-colors"
               >
-                Participe agora →
+                Acessar →
               </a>
             )}
           </div>

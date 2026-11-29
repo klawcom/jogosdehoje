@@ -13,7 +13,9 @@ function safeTimeoutSignal(ms: number): AbortSignal | undefined {
     if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
       return AbortSignal.timeout(ms);
     }
-  } catch {}
+  } catch {
+    // Ignore ambientes sem AbortSignal.timeout
+  }
   return undefined;
 }
 
@@ -60,7 +62,7 @@ export function normalizeTeamNameForMatching(name: string): string {
     .replace(/catarinense/gi, 'sc')
     .replace(/paulista/gi, 'sp')
     .replace(/carioca/gi, 'rj')
-    .replace(/[\(\)\-\.\,]/g, ' ')
+    .replace(/[().,-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -211,7 +213,13 @@ async function fetchApiFootballScores(apiKey: string): Promise<ScoreboardEvent[]
     });
 
     if (!res.ok) return results;
-    const data = (await res.json()) as any;
+    const data = (await res.json()) as {
+      response?: Array<{
+        teams?: { home?: { name?: string }; away?: { name?: string } };
+        goals?: { home?: number | null; away?: number | null };
+        fixture?: { status?: { short?: string; elapsed?: number | null } };
+      }>;
+    };
     if (!data?.response) return results;
 
     for (const item of data.response) {
@@ -267,10 +275,14 @@ export async function getLiveScoresForMatches(matches: MatchItem[]): Promise<Rec
   const allEvents = await fetchEspnScores(distinctDates);
 
   // 2. Fetch from API-Football if key configured in server environment
+  const env =
+    typeof process !== 'undefined'
+      ? (process.env as Record<string, string | undefined>)
+      : undefined;
   const optionalApiKey =
-    (typeof process !== 'undefined' ? process.env?.FOOTBALL_API_KEY : undefined) ||
-    (typeof process !== 'undefined' ? process.env?.API_FOOTBALL_KEY : undefined) ||
-    (typeof process !== 'undefined' ? (process as any).env?.VITE_FOOTBALL_API_KEY : undefined);
+    env?.FOOTBALL_API_KEY ||
+    env?.API_FOOTBALL_KEY ||
+    env?.VITE_FOOTBALL_API_KEY;
 
   if (optionalApiKey) {
     const apiFootballEvents = await fetchApiFootballScores(optionalApiKey);

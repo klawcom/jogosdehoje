@@ -203,14 +203,20 @@ export async function unsubscribeFromPush(): Promise<boolean> {
 /**
  * Dispara uma notificação de demonstração/teste imediata
  */
-export async function sendLocalTestNotification(teamName?: string): Promise<boolean> {
+export async function sendLocalTestNotification(
+  teamName?: string,
+  customTitle?: string,
+  customBody?: string
+): Promise<boolean> {
   if (!isPushSupported() || Notification.permission !== 'granted') {
     return false;
   }
 
   const team = teamName || 'Seu Time';
-  const title = `⚽ GOL DO ${team.toUpperCase()}!`;
-  const body = `Gol confirmado! ${team} 1 x 0 Adversário — 28' 1ºT. Clique para ver a transmissão.`;
+  const title = customTitle?.trim() || `⚽ GOL DO ${team.toUpperCase()}!`;
+  const body =
+    customBody?.trim() ||
+    `Gol confirmado! ${team} 1 x 0 Adversário — 28' 1ºT. Clique para ver a transmissão.`;
 
   try {
     const reg = await navigator.serviceWorker.ready;
@@ -317,13 +323,18 @@ export function usePushNotifications() {
         const reg = await navigator.serviceWorker.ready;
         const sub = await reg.pushManager.getSubscription();
         if (sub && supabase) {
-          const updatePayload: Record<string, unknown> = {
-            [key]: value,
-            updated_at: new Date().toISOString(),
-          };
-          await (supabase.from('push_subscriptions') as any)
-            .update(updatePayload)
-            .eq('endpoint', sub.endpoint);
+          const { data: identity } = await supabase.auth.getUser();
+          if (identity.user) {
+            const updatePayload: Partial<NotificationPreferences> & { updated_at: string } = {
+              [key]: value,
+              updated_at: new Date().toISOString(),
+            };
+            await supabase
+              .from('push_subscriptions')
+              .update(updatePayload)
+              .eq('endpoint', sub.endpoint)
+              .eq('user_id', identity.user.id);
+          }
         }
       } catch (err) {
         console.warn('[Push] Falha ao sincronizar preferência:', err);

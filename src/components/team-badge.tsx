@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { getTeamLogo, getTeamInitialsBadge } from '../lib/team-logos';
 
 /**
@@ -23,6 +23,11 @@ export function TeamBadge({
 }) {
   const [localError, setLocalError] = useState(false);
   const [remoteError, setRemoteError] = useState(false);
+
+  useEffect(() => {
+    setLocalError(false);
+    setRemoteError(false);
+  }, [teamName, fallbackLogoUrl]);
 
   const localLogo = getTeamLogo(teamName);
   const initialsInfo = getTeamInitialsBadge(teamName);

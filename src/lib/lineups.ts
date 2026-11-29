@@ -54,7 +54,9 @@ function safeTimeoutSignal(ms: number): AbortSignal | undefined {
     if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
       return AbortSignal.timeout(ms);
     }
-  } catch {}
+  } catch {
+    // Ignore ambientes sem AbortSignal.timeout
+  }
   return undefined;
 }
 
@@ -365,21 +367,23 @@ export async function fetchMatchLineup(match: MatchItem): Promise<MatchLineupRes
       throw new Error(`Scoreboard retornou HTTP ${sbRes.status}`);
     }
 
-    const sbData = (await sbRes.json()) as {
+    interface EspnScoreboardCompetitor {
+      homeAway: 'home' | 'away';
+      team?: { id: string; displayName?: string; name?: string };
+    }
+    interface EspnScoreboardResponse {
       events?: Array<{
         id: string;
         name: string;
         competitions?: Array<{
-          competitors?: Array<{
-            homeAway: 'home' | 'away';
-            team?: { id: string; displayName?: string; name?: string };
-          }>;
+          competitors?: EspnScoreboardCompetitor[];
         }>;
       }>;
-    };
+    }
+
+    const sbData = (await sbRes.json()) as EspnScoreboardResponse;
 
     let targetEventId = '';
-    let foundEvent: any = null;
     let homeTeamId = '';
     let awayTeamId = '';
 
@@ -393,7 +397,6 @@ export async function fetchMatchLineup(match: MatchItem): Promise<MatchLineupRes
 
       if (isHomeMatch && isAwayMatch) {
         targetEventId = ev.id;
-        foundEvent = ev;
         homeTeamId = evHome?.id || '';
         awayTeamId = evAway?.id || '';
         break;
@@ -410,17 +413,16 @@ export async function fetchMatchLineup(match: MatchItem): Promise<MatchLineupRes
           signal: safeTimeoutSignal(3500),
         });
         if (todayRes.ok) {
-          const todayData = await todayRes.json();
+          const todayData = (await todayRes.json()) as EspnScoreboardResponse;
           for (const ev of todayData.events || []) {
             const comp = ev.competitions?.[0];
-            const evHome = comp?.competitors?.find((c: any) => c.homeAway === 'home')?.team;
-            const evAway = comp?.competitors?.find((c: any) => c.homeAway === 'away')?.team;
+            const evHome = comp?.competitors?.find((c) => c.homeAway === 'home')?.team;
+            const evAway = comp?.competitors?.find((c) => c.homeAway === 'away')?.team;
             if (
               matchTeamNames(match.team_home, evHome?.displayName || evHome?.name || '') &&
               matchTeamNames(match.team_away, evAway?.displayName || evAway?.name || '')
             ) {
               targetEventId = ev.id;
-              foundEvent = ev;
               homeTeamId = evHome?.id || '';
               awayTeamId = evAway?.id || '';
               break;
@@ -439,13 +441,61 @@ export async function fetchMatchLineup(match: MatchItem): Promise<MatchLineupRes
       });
 
       if (sumRes.ok) {
-        const sumData = await sumRes.json();
+        interface EspnAthleteInfo {
+          id?: string;
+          displayName?: string;
+          fullName?: string;
+          shortName?: string;
+          jersey?: string | number;
+          position?: { displayName?: string; name?: string; abbreviation?: string };
+        }
+        interface EspnStatItem {
+          name?: string;
+          value?: number;
+        }
+        interface EspnRosterPlayer {
+          athlete?: EspnAthleteInfo;
+          position?: { displayName?: string; name?: string; abbreviation?: string };
+          jersey?: string | number;
+          starter?: boolean;
+          subbedIn?: boolean;
+          subbedOut?: boolean;
+          stats?: EspnStatItem[];
+        }
+        interface EspnRosterEntry {
+          homeAway?: string;
+          formation?: string;
+          coach?: { name?: string };
+          team?: { id?: string; displayName?: string; name?: string };
+          roster?: EspnRosterPlayer[];
+        }
+        interface EspnKeyEvent {
+          type?: { type?: string };
+          scoringPlay?: boolean;
+          participants?: Array<{ athlete?: { displayName?: string } }>;
+          shortText?: string;
+          text?: string;
+          team?: { id?: string; displayName?: string; name?: string };
+          clock?: { displayValue?: string; value?: number };
+        }
+        interface EspnSummaryResponse {
+          rosters?: EspnRosterEntry[];
+          keyEvents?: EspnKeyEvent[];
+          gameInfo?: {
+            coaches?: Array<{ team?: { id?: string }; name?: string }>;
+            venue?: { fullName?: string };
+            attendance?: number;
+            officials?: Array<{ displayName?: string }>;
+          };
+        }
+
+        const sumData = (await sumRes.json()) as EspnSummaryResponse;
         const rosters = sumData.rosters || [];
 
         // Extrai TODOS os gols da partida em tempo real a partir de keyEvents
         const goalsList: GoalEvent[] = [];
         const rawKeyEvents = sumData.keyEvents || [];
-        rawKeyEvents.forEach((ev: any) => {
+        rawKeyEvents.forEach((ev) => {
           if (ev.type?.type === 'goal' || ev.scoringPlay) {
             const scorer = ev.participants?.[0]?.athlete?.displayName || ev.shortText || 'Jogador';
             const assist = ev.participants?.[1]?.athlete?.displayName || undefined;
@@ -468,29 +518,29 @@ export async function fetchMatchLineup(match: MatchItem): Promise<MatchLineupRes
 
         // 1. Caso a súmula oficial com rosters esteja publicada
         if (Array.isArray(rosters) && rosters.length >= 2) {
-          const mapTeamLineup = (rosterItem: any, fallbackName: string): TeamLineup => {
+          const mapTeamLineup = (rosterItem: EspnRosterEntry, fallbackName: string): TeamLineup => {
             const teamName = rosterItem?.team?.displayName || rosterItem?.team?.name || fallbackName;
             const formation = rosterItem?.formation || undefined;
             const coach =
               rosterItem?.coach?.name ||
-              sumData.gameInfo?.coaches?.find((c: any) => c.team?.id === rosterItem?.team?.id)?.name ||
+              sumData.gameInfo?.coaches?.find((c) => c.team?.id === rosterItem?.team?.id)?.name ||
               getCoachForTeam(teamName);
 
             const allPlayers = rosterItem?.roster || [];
             const starters: LineupPlayer[] = [];
             const bench: LineupPlayer[] = [];
 
-            allPlayers.forEach((p: any, idx: number) => {
+            allPlayers.forEach((p, idx: number) => {
               const athlete = p.athlete || {};
               const posInfo = parsePositionCategory(
-                p.position?.displayName || p.position?.name,
-                p.position?.abbreviation
+                p.position?.displayName || p.position?.name || '',
+                p.position?.abbreviation || ''
               );
 
               const stats = p.stats || [];
-              const goalsStat = stats.find((s: any) => s.name === 'totalGoals')?.value || 0;
-              const yellowStat = stats.find((s: any) => s.name === 'yellowCards')?.value || 0;
-              const redStat = stats.find((s: any) => s.name === 'redCards')?.value || 0;
+              const goalsStat = stats.find((s) => s.name === 'totalGoals')?.value || 0;
+              const yellowStat = stats.find((s) => s.name === 'yellowCards')?.value || 0;
+              const redStat = stats.find((s) => s.name === 'redCards')?.value || 0;
 
               const player: LineupPlayer = {
                 id: athlete.id || String(idx + 1),
@@ -528,12 +578,17 @@ export async function fetchMatchLineup(match: MatchItem): Promise<MatchLineupRes
             };
           };
 
-          let homeRoster = rosters.find((r: any) => r.homeAway === 'home');
-          let awayRoster = rosters.find((r: any) => r.homeAway === 'away');
+          let homeRoster = rosters.find((r) => r.homeAway === 'home');
+          let awayRoster = rosters.find((r) => r.homeAway === 'away');
 
           if (!homeRoster && rosters.length >= 2) {
             homeRoster = rosters[0];
             awayRoster = rosters[1];
+          }
+
+          if (!homeRoster || !awayRoster) {
+            homeRoster = homeRoster || rosters[0];
+            awayRoster = awayRoster || rosters[1];
           }
 
           const homeLineup = mapTeamLineup(homeRoster, match.team_home);
@@ -579,16 +634,26 @@ export async function fetchMatchLineup(match: MatchItem): Promise<MatchLineupRes
         });
 
         if (res.ok) {
-          const data = await res.json();
+          interface EspnTeamRosterResponse {
+            athletes?: Array<{
+              id?: string;
+              displayName?: string;
+              fullName?: string;
+              shortName?: string;
+              jersey?: string | number;
+              position?: { displayName?: string; name?: string; abbreviation?: string };
+            }>;
+          }
+          const data = (await res.json()) as EspnTeamRosterResponse;
           const athletes = data.athletes || [];
           if (athletes.length > 0) {
             const starters: LineupPlayer[] = [];
             const bench: LineupPlayer[] = [];
 
-            athletes.forEach((ath: any, idx: number) => {
+            athletes.forEach((ath, idx: number) => {
               const posInfo = parsePositionCategory(
-                ath.position?.displayName || ath.position?.name,
-                ath.position?.abbreviation
+                ath.position?.displayName || ath.position?.name || '',
+                ath.position?.abbreviation || ''
               );
               const player: LineupPlayer = {
                 id: ath.id || String(idx + 1),
@@ -621,7 +686,9 @@ export async function fetchMatchLineup(match: MatchItem): Promise<MatchLineupRes
             };
           }
         }
-      } catch {}
+      } catch {
+    // Ignore ambientes sem AbortSignal.timeout
+  }
 
       return {
         teamId,

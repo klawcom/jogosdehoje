@@ -259,10 +259,14 @@ function buildRealDailyHistory(dailyMap: Map<string, number>): DailyVisitPoint[]
 export async function resetAnalyticsData(): Promise<boolean> {
   if (!supabase) return false;
   try {
-    await Promise.all([
+    const [visitsRes, interactionsRes] = await Promise.all([
       supabase.from('site_visits').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
       supabase.from('site_interactions').delete().neq('id', '00000000-0000-0000-0000-000000000000'),
     ]);
+    if (visitsRes.error || interactionsRes.error) {
+      console.warn('[Analytics] Erro ao limpar tabelas:', visitsRes.error || interactionsRes.error);
+      return false;
+    }
     return true;
   } catch (err) {
     console.warn('[Analytics] Falha ao zerar dados:', err);

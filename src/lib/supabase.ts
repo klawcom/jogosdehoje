@@ -47,9 +47,10 @@ export async function saveMatchesToSupabase(matches: MatchItem[]): Promise<{ cou
     }
 
     return { count: data?.length || rows.length };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const errMessage = err instanceof Error ? err.message : String(err);
     console.error('[Supabase] Exceção ao salvar jogos:', err);
-    return { count: 0, error: err.message };
+    return { count: 0, error: errMessage };
   }
 }
 

@@ -105,10 +105,10 @@ export function useSiteSettings() {
     fetchRemoteSettings().then(setSettings);
   }, []);
 
-  const saveSettings = async (partial: Partial<SiteSettings>) => {
+  const saveSettings = async (partial: Partial<SiteSettings>): Promise<boolean> => {
     const next = { ...settings, ...partial };
     setSettings(next);
-    await updateRemoteSettings(partial);
+    return await updateRemoteSettings(partial);
   };
 
   return {
